@@ -1,0 +1,2990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCR Portal</title>
+<script src="./xlsx.full.min.js"></script>
+<style>
+    :root { --ink: #20302b; --muted: #64736d; --line: #d7dfdb; --paper: #f3f6f2; --surface: #fff; --green: #146b55; --mint: #e2f1e9; --blue: #286d8b; --amber: #bf7715; --red: #a63d40; }
+    body { font-family: "Aptos", "Segoe UI", sans-serif; background: var(--paper); color: var(--ink); font-size: 14px; }
+    header { background: #193d35; padding: 14px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+    header strong { font-family: Georgia, serif; font-size: 22px; font-weight: 600; }
+    header span { color: #d7e8df; font-size: 12px; font-weight: 400; }
+    main { max-width: 1540px; margin: 0 auto; }
+    section.card { border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(32,48,43,.045); border-radius: 5px; }
+    section.card > h2 { border-radius: 4px 4px 0 0; }
+    .portal-nav { display:flex; gap:8px; padding: 14px 0; border-bottom:1px solid var(--line); margin-bottom:16px; }
+    .portal-nav button { background:transparent; color:var(--muted); border:1px solid transparent; border-radius:4px; padding:8px 14px; }
+    .portal-nav button.active { background:#fff; color:var(--green); border-color:var(--line); font-weight:700; }
+    .portal-intro { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin:2px 0 14px; }
+    .portal-intro h1 { font:600 25px Georgia,serif; margin:0; }
+    .portal-intro p { margin:5px 0 0; color:var(--muted); }
+    .portal-meta { display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:12px; }
+    .portal-meta label { display:grid; gap:5px; color:#465750; font-size:12px; font-weight:700; }
+    .portal-meta input,.portal-meta select,.portal-meta textarea { width:100%; min-width:0; box-sizing:border-box; border:1px solid #cbd6d0; border-radius:4px; padding:8px; background:#fff; color:var(--ink); }
+    .portal-meta textarea { min-height:68px; resize:vertical; }
+    .span2 { grid-column:span 2; }
+    .portal-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; }
+    .portal-actions .primary { background:var(--green); }
+    .portal-actions .quiet { background:#e8eeea; color:var(--ink); }
+    .portal-note { font-size:12px; color:var(--muted); }
+    .tracker-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    .tracker-toolbar input,.tracker-toolbar select { padding:7px; border:1px solid var(--line); border-radius:4px; }
+    .tracker-table-wrap { overflow:auto; border:1px solid var(--line); border-radius:4px; background:#fff; }
+    table.tracker { border-collapse:collapse; width:100%; min-width:1150px; font-size:12px; }
+    table.tracker th,table.tracker td { text-align:left; vertical-align:top; padding:9px 10px; border-bottom:1px solid #e6ebe8; }
+    table.tracker th { position:sticky; top:0; background:#e8efeb; color:#40534a; z-index:1; white-space:nowrap; }
+    table.tracker th.sort-active { background:#dbe7e1; color:#146b55; }
+    table.tracker th button.sort-header { display:flex; align-items:center; gap:6px; width:100%; padding:0; background:transparent; color:inherit; font-weight:700; text-align:left; }
+    table.tracker th button.sort-header:hover { color:#146b55; filter:none; }
+    table.tracker th button.sort-header:focus-visible { outline:2px solid #146b55; outline-offset:3px; }
+    table.tracker th .sort-indicator { color:#64736d; }
+    table.tracker th.sort-active .sort-indicator { color:#146b55; }
+    table.tracker tr:hover td { background:#f7faf8; }
+    table.tracker td.mcr-description { white-space:pre-line; overflow-wrap:anywhere; min-width:240px; }
+    table.tracker td.mcr-remark { white-space:pre-line !important; overflow-wrap:anywhere; min-width:220px; }
+    .pct-positive { color:#28a745 !important; font-weight:bold; }
+    .pct-negative { color:#dc3545 !important; font-weight:bold; }
+    table.period-grid tr.super-header th, table.imt-table tr.super-header th,
+    table.summary-card-table tr.super-header th { text-align:center; font-size:11px; letter-spacing:0; text-transform:uppercase; font-weight:700; padding:6px 4px; border-bottom:2px solid #b5c7bc; }
+    table.period-grid th.source-sda, table.imt-table th.source-sda, table.summary-card-table th.source-sda { background:#e9a1b2 !important; color:#7f1238 !important; border-right:2px solid #c95d7c; }
+    table.period-grid th.source-cr, table.imt-table th.source-cr, table.summary-card-table th.source-cr { background:#9dbdf0 !important; color:#123c78 !important; }
+    table.period-grid th.source-empty, table.imt-table th.source-empty, table.summary-card-table th.source-empty { background:transparent !important; color:transparent !important; border:0 !important; box-shadow:none !important; }
+    table.tracker td.mcr-improvement, table.tracker tr:hover td.mcr-improvement { background:#d9f0d3; color:#155724; font-weight:700; text-align:center; }
+    table.tracker td.mcr-degradation, table.tracker tr:hover td.mcr-degradation { background:#f8d7da; color:#721c24; font-weight:700; text-align:center; }
+    select.tracker-status { border:1px solid currentColor; border-radius:4px; font-weight:600; }
+    select.tracker-status[data-status="Draft"] { background:#e8eef5; color:#344e69; }
+    select.tracker-status[data-status="Pending Review"] { background:#fff0d4; color:#785012; }
+    select.tracker-status[data-status="Approved"] { background:#dcefe4; color:#126243; }
+    select.tracker-status[data-status="Rejected"] { background:#f8d7da; color:#842029; }
+    select.tracker-status[data-status="On hold"] { background:#f3e5f1; color:#713c68; }
+    select.tracker-status[data-status="Dropped"] { background:#e9e9e9; color:#4e4e4e; }
+    select.tracker-status option { background:#fff; color:#222; }
+    .wif-inputs { margin:16px 0 24px; border-top:1px solid var(--line); padding-top:12px; }
+    .wif-inputs > summary { cursor:pointer; font-weight:600; color:var(--blue); }
+    .status-chip,.source-chip { display:inline-block; padding:3px 7px; border-radius:3px; background:#edf2ef; font-size:11px; white-space:nowrap; }
+    .status-chip[data-status="Approved"] { background:#dcefe4; color:#126243; }
+    .status-chip[data-status="Rejected"],.status-chip[data-status="On hold"] { background:#f7e3e1; color:#8d3439; }
+    .status-chip[data-status="Pending Review"] { background:#fff0d4; color:#785012; }
+    .source-chip.sda { background:#e5f0f5; color:#245d78; }
+    .source-chip.cap { background:#f8ecd9; color:#885311; }
+    .wif-link { display:block; margin-top:4px; color:#176b57; font-size:11px; text-decoration:underline; text-underline-offset:2px; white-space:nowrap; }
+    .compounding { border-left:4px solid var(--amber); background:#fff5e2; padding:10px 12px; margin:12px 0; font-size:13px; }
+    dialog.wif-dialog { width:min(1200px,94vw); max-height:88vh; border:1px solid var(--line); border-radius:5px; padding:0; color:var(--ink); }
+    dialog.wif-dialog::backdrop { background:rgba(20,35,30,.48); }
+    dialog.wif-dialog textarea { width:100%; box-sizing:border-box; min-height:260px; resize:vertical; border:1px solid var(--line); border-radius:4px; padding:10px; font:13px/1.5 Consolas,monospace; }
+    .empty-state { padding:42px 16px; text-align:center; color:var(--muted); }
+    .period-grid { min-width:100%; }
+    .hidden-view { display:none !important; }
+    @media (max-width:900px) { .portal-meta { grid-template-columns:repeat(2,minmax(130px,1fr)); } header { padding:12px 16px; } main { padding:12px 16px; } }
+    @media (max-width:560px) { .portal-meta { grid-template-columns:1fr; } .span2 { grid-column:span 1; } .portal-intro { display:block; } header span { display:none; } }
+    body { font-family: Segoe UI, Arial, sans-serif; margin: 0; background: #f4f6f8; color: #222; font-size: 13px; }
+    header { background: #2c3e50; color: #fff; padding: 14px 24px; font-size: 20px; font-weight: bold; }
+    main { padding: 16px 24px; }
+    section.card { background: #fff; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.12); margin-bottom: 16px; }
+    section.card > h2 { margin: 0; padding: 8px 14px; font-size: 15px; color: #fff; border-radius: 6px 6px 0 0; }
+    .card-body { padding: 12px 14px; }
+    .files { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .file-box { border: 1px dashed #9bb; border-radius: 6px; padding: 10px; background: #fafcfd; }
+    .file-box label { font-weight: bold; display: block; margin-bottom: 6px; }
+    .file-picker { display: flex; align-items: center; gap: 6px; }
+    .file-picker input { min-width: 0; max-width: 100%; }
+    button.file-remove { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; border-radius: 3px; background: #e74c3c; font-size: 17px; font-weight: bold; line-height: 1; }
+    .file-status { margin-top: 6px; font-size: 12px; color: #555; }
+    .file-status.ok { color: #155724; } .file-status.err { color: #721c24; }
+    .file-list { list-style: none; margin: 6px 0 0; padding: 0; }
+    .file-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; padding: 2px 0; border-bottom: 1px solid #e3e8eb; }
+    .file-list li.err { color: #721c24; }
+    .file-list button.file-remove { flex: 0 0 20px; width: 20px; height: 20px; font-size: 14px; }
+    .config { display: flex; flex-wrap: wrap; gap: 18px; }
+    .config fieldset { border: 1px solid #cfd8dc; border-radius: 6px; padding: 8px 12px; }
+    .config legend { font-weight: bold; }
+    .config label { display: block; margin: 4px 0; }
+    select, input { font: inherit; padding: 3px 5px; }
+    select[multiple] { min-width: 200px; height: 140px; }
+    .hint { font-size: 11px; color: #666; }
+    table.products td, table.products th { padding: 3px 5px; }
+    table.products th { background: #5dade2; color: #fff; text-align: left; }
+    table.products input { width: 100%; box-sizing: border-box; }
+    .rowStatus.bad { color: #721c24; font-weight: bold; } .rowStatus.ok { color: #155724; } .rowStatus.manual { color: #856404; }
+    button { font: inherit; padding: 5px 12px; border: 0; border-radius: 4px; background: #3498db; color: #fff; cursor: pointer; }
+    button:hover { filter: brightness(.92); } button:disabled { background: #aaa; cursor: default; }
+    button.run { background: #27ae60; font-size: 15px; padding: 8px 22px; font-weight: bold; }
+    button.small { padding: 2px 8px; background: #e74c3c; }
+    #runStatus { margin-left: 12px; font-weight: bold; }
+    #runStatus.ok { color: #155724; } #runStatus.err { color: #721c24; white-space: pre-line; }
+    .scroll { overflow-x: auto; margin-bottom: 18px; }
+    table.grid { border-collapse: collapse; white-space: nowrap; }
+    table.grid td, table.grid th { border: 1px solid #b7c0c7; padding: 3px 7px; }
+    table.grid th { background: #58d68d; color: #fff; }
+    table.grid th.shortage-trigger { background:#e74c3c !important; color:#fff !important; font-weight:bold; box-shadow:inset 0 -2px 0 rgba(0,0,0,.25); }
+    table.grid td.shortage-col { background:#fde8e8 !important; }
+    table.grid tr.delta td.shortage-trigger-cell { background:#f8d7da !important; color:#721c24 !important; font-weight:bold; }
+    table.grid td.num { text-align: right; }
+    table.grid input { width: 90px; text-align: right; background: #e8f5e8; border: 1px solid #9c9; }
+    table.euph th { background: #f39c12; }
+    .lbl { font-weight: bold; }
+    .section { color: #fff; font-weight: bold; }
+    .secBlue { background: #3498db; } .secGreen { background: #27ae60; } .secRed { background: #e74c3c; }
+    .srcSda { background: #3498db; color: #fff; font-weight: bold; text-align: center; }
+    .srcCap { background: #e67e22; color: #fff; font-weight: bold; text-align: center; }
+    .blankCell { border: 0 !important; background: transparent; }
+    .blankRow td { border: 0 !important; height: 8px; }
+    tr.inv td { background: #fcf3cf; } tr.inv td.lbl { background: #f1c40f; }
+    tr.blue1 td { background: #ebf3fd; } tr.blue2 td { background: #d6eaf8; }
+    tr.green1 td { background: #d5f4e6; } tr.green2 td { background: #a9dfbf; }
+    tr.oth td { background: #fdeaa7; } tr.oth td.lbl { background: #e67e22; color: #fff; }
+    tr.tot td { background: #e8daef; } tr.totR td { background: #d5a6bd; }
+    tr.tot td.lbl, tr.totR td.lbl { background: #8e44ad; color: #fff; }
+    tr.delta td { background: #f8f9fa; } tr.delta td.lbl { background: #e74c3c; color: #fff; }
+    td.euphDetail { background: #fef9e7; } td.delta { background: #fff2cc; font-weight: bold; text-align: right; }
+    button.toggle { padding: 0 6px; margin-right: 6px; min-width: 20px; background: #3498db; font-weight: bold; }
+    table.summary td.sumL, table.summary th.sumH { background: #cbeaf5; color: #222; }
+    table.summary td.band { background: #ffc000; font-weight: bold; text-align: center; }
+    table.summary td.val { background: #f8f9fa; text-align: right; }
+    table.summary td.pos { background: #d9f0d3; } table.summary td.neg { background: #f8d7da; }
+    .toolbar { margin-bottom: 10px; display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+<header><strong>MCR Portal</strong><span>Module Engineering · Capacity Change Review</span></header>
+<main>
+    <nav class="portal-nav" aria-label="Portal views">
+        <button type="button" class="active" data-view="entryView">Submit / Explore</button>
+        <button type="button" data-view="trackerView">AutoMCR Log <span id="trackerCount" class="status-chip">0</span></button>
+    </nav>
+    <div class="portal-intro">
+        <div><h1>Change request workspace</h1><p>Review proposed model changes against factory capacity, then save an auditable MCR record.</p><p class="portal-note">Records are stored in this browser. Use Backup JSON to transfer or protect them.</p></div>
+        <span id="activeCycle" class="status-chip">Cycle not set</span>
+    </div>
+    <div class="portal-actions">
+        <button type="button" id="syncTrackerBtn" class="quiet" title="Fetch the latest backend MCR records">Sync</button>
+        <span id="backendSyncStatus" class="portal-note" role="status" aria-live="polite">Sync not started.</span>
+    </div>
+    <section class="card" id="mcrMetaCard">
+        <h2 style="background:#193d35">MCR item details</h2>
+        <div class="card-body">
+            <div class="portal-meta">
+                <label>Cycle (auto)<input id="metaCycle" placeholder="Auto-detected calendar quarter"></label>
+                <label>Add site run to<select id="appendToMcr"><option value="">New MCR item</option></select></label>
+                <label>Template profile<select id="templateProfile"><option value="eol-fol">EOL / FOL</option><option value="test">Test</option></select></label>
+                <label>Module MLG<input id="metaModule" placeholder="e.g. Finish"></label>
+                <label>Project Type<select id="metaProjectType"><option>EUPH</option><option>Availability</option></select></label>
+                <label>Impacted Site(s)<select id="metaSite"><option>PG</option><option>VN</option><option>CD</option><option>KM</option><option>VF</option><option>Other</option></select></label>
+                <label>White Paper / Spec #<input id="metaSpec" placeholder="Optional"></label>
+                <label>Submission Criteria<select id="metaSubmission"><option>± 5% EUPH impact</option><option>± 2.5% PUPH impact</option><option>Baseline correction</option><option>WP required</option><option>Capital impact</option><option>Support BP closure (Revenue)</option><option>1-way conversion</option></select></label>
+                <label>Type of MCR<select id="metaType"><option>Improvement</option><option>Degradation</option><option>Conversion exception</option></select></label>
+                <label>Impact Criteria<select id="metaImpactCriteria"><option>Opr CC% &lt; ±5% &amp; No installed tool /collateral trigger</option><option>Opr CC% &gt; ±5%</option><option>Tool (new)/collateral trigger</option></select></label>
+                <label>MWG<select id="metaMwg"><option></option><option>Agreed</option><option>On hold</option><option>Rejected</option></select></label>
+                <label>IE MLG<select id="metaIeMlg"><option></option><option>Agreed</option><option>On hold</option><option>Rejected</option></select></label>
+                <label>MCR Types<select id="metaMcrTypes"><option>MOR(std)</option><option>MORd</option></select></label>
+                <label>Approve by (suggested)<input id="metaApproveBy" readonly placeholder="Set after analysis"></label>
+                <label>Owner<input id="metaOwner" placeholder="IE owner"></label>
+                <label class="span2">Action Plan<textarea id="metaActionPlan" placeholder="Optional mitigation or follow-up"></textarea></label>
+                <label class="span2">Driver of Change<textarea id="metaDriver" placeholder="Engineering root cause / reason"></textarea></label>
+                <label class="span2">Description of Change<textarea id="metaDescription" placeholder="What changed, including parameter values and horizon"></textarea></label>
+                <label class="span2">Remark / comments<textarea id="metaRemark" placeholder="Optional notes for review"></textarea></label>
+            </div>
+            <div class="portal-actions">
+                <button type="button" id="exploreBtn" class="quiet">Explore only</button>
+                <span class="portal-note">Explore runs the analysis without adding an item to the tracker.</span>
+                <span id="portalSaveStatus" class="portal-note" role="status"></span>
+            </div>
+        </div>
+    </section>
+    <div id="entryView">
+    <section class="card">
+        <h2 style="background:#2c3e50">1. Baseline files · selected site</h2>
+        <div class="card-body">
+            <div class="files">
+                <div class="file-box"><label for="fileSda">SDA data (required)</label><div class="file-picker"><input type="file" id="fileSda" accept=".xlsx,.xlsm,.xls,.csv"><button type="button" class="file-remove" id="removeSda" aria-label="Remove SDA file" title="Remove selected file">×</button></div><div class="file-status" id="statusSda">Not loaded</div></div>
+                <div class="file-box"><label for="fileEuph">EUPH data (optional, multiple files supported)</label><div class="file-picker"><input type="file" id="fileEuph" accept=".xlsx,.xlsm,.xls,.csv" multiple><button type="button" class="file-remove" id="removeEuph" aria-label="Remove all EUPH files" title="Remove all EUPH files">×</button></div><div class="file-status" id="statusEuph">Not loaded - EUPH can be entered manually</div><ul class="file-list" id="euphFileList"></ul><div style="margin-top:8px"><label for="mfgStage" style="display:block;margin-bottom:4px;font-weight:bold">MFG Stage</label><select id="mfgStage"><option value="MOR" selected>MOR</option><option value="POR">POR</option><option value="ENG">ENG</option></select></div></div>
+                <div class="file-box"><label for="fileCap">Cap Reset Horizon (optional)</label><div class="file-picker"><input type="file" id="fileCap" accept=".xlsx,.xlsm,.xls,.csv"><button type="button" class="file-remove" id="removeCap" aria-label="Remove Cap Reset Horizon file" title="Remove selected file">×</button></div><div class="file-status" id="statusCap">Not loaded - SDA only</div></div>
+                <div class="file-box"><label for="fileMcs">MCS file (optional)</label><div class="file-picker"><input type="file" id="fileMcs" accept=".xlsx,.xlsm,.xls,.csv"><button type="button" class="file-remove" id="removeMcs" aria-label="Remove MCS file" title="Remove selected file">×</button></div><div class="file-status" id="statusMcs">Not loaded</div></div>
+            </div>
+            <p class="hint">Upload one site's SDA and Cap Reset pair, select all applicable L2 Resources, then run and save. Repeat for each site. The portal calculates one WIF table per Resource. For Excel workbooks, it looks for the default sheet for each file type, then falls back to the active worksheet or first sheet.</p>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2 style="background:#27ae60">2. Analysis configuration</h2>
+        <div class="card-body config">
+            <fieldset>
+                <legend>General</legend>
+                <label>L2 Resource(s) <select id="resource" multiple size="5"><option value="">Load SDA first</option></select><span class="hint">Select one or more resources (Ctrl-click for multiple).</span></label>
+                <label>Analysis Period
+                    <select id="period">
+                        <option>weekly</option><option selected>monthly-worst</option><option>monthly-average</option><option>quarterly-average</option><option>quarterly-worst</option>
+                    </select>
+                </label>
+                <label>Conversion Group Name [SDA] <select id="convGroup"><option>default</option></select></label>
+            </fieldset>
+            <fieldset id="cfgMonthly">
+                <legend>Monthly settings</legend>
+                <label>Start <select id="mStartMonth"></select> <select id="mStartYear"></select></label>
+                <label>End <select id="mEndMonth"></select> <select id="mEndYear"></select></label>
+            </fieldset>
+            <fieldset id="cfgWeekly">
+                <legend>Weekly settings</legend>
+                <label for="wStart">Starting Week (WW) <select id="wStart"></select></label>
+                <label for="wStartYear">Starting Year <select id="wStartYear"></select></label>
+                <label for="wEnd">Ending Week (WW) <select id="wEnd"></select></label>
+                <label for="wEndYear">Ending Year <select id="wEndYear"></select></label>
+                <label><input type="checkbox" id="wExtendMonthly"> Continue with monthly Cap Reset</label>
+                <label for="wCapEndMonth">Ending Month <select id="wCapEndMonth" disabled></select></label>
+                <label for="wCapEndYear">Ending Month Year <select id="wCapEndYear" disabled></select></label>
+            </fieldset>
+            <fieldset id="cfgQuarterly">
+                <legend>Quarterly settings</legend>
+                <label>Start Q<select id="qStart"></select> <select id="qStartYear"></select></label>
+                <label>End Q<select id="qEnd"></select> <select id="qEndYear"></select></label>
+            </fieldset>
+            <fieldset>
+                <legend>Flowtype [Cap Reset]</legend>
+                <select id="flowType" multiple></select>
+                <div class="hint">None selected = default. Ctrl+click for multiple.</div>
+            </fieldset>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2 style="background:#3498db">3. Products</h2>
+        <div class="card-body">
+            <div class="toolbar" style="margin-top:0; margin-bottom:8px; align-items:center;">
+                <label style="display:flex; align-items:center; gap:6px; font-weight:bold;">Factory
+                    <select id="productFactory" style="min-width:120px;"></select>
+                </label>
+            </div>
+            <table class="products">
+                <thead><tr><th style="width:320px">Common Name</th><th style="width:220px">Operation</th><th style="width:200px">Status</th><th></th></tr></thead>
+                <tbody id="productBody"></tbody>
+            </table>
+            <div class="toolbar" style="margin-top:8px">
+                <button type="button" id="addRow">+ Add row</button>
+                <button type="button" id="clearRows" style="background:#7f8c8d">Clear all</button>
+                <button type="button" id="pasteProductsBtn" style="background:#27ae60">Paste products</button>
+            </div>
+            <div class="hint" style="margin-top:8px; margin-bottom:8px;">Paste copied Excel rows here (Common Name and Operation columns). Use 2 columns or 2 values per line, e.g. "ABC123 | Weld" or a tab-separated row.</div>
+            <textarea id="bulkProductPaste" rows="4" style="width:100%; box-sizing:border-box; resize:vertical;" placeholder="Paste rows here, e.g.&#10;ABC123	Weld&#10;XYZ456	Paint"></textarea>
+            <datalist id="dlCommon"></datalist><datalist id="dlOperation"></datalist><datalist id="dlFactory"></datalist>
+        </div>
+    </section>
+
+    <div style="margin-bottom:16px">
+        <button type="button" class="run" id="runBtn">Run analysis</button>
+        <span id="runStatus"></span>
+    </div>
+
+    <section class="card" id="resultsCard" hidden>
+        <h2 style="background:#2c3e50">Analysis Results</h2>
+        <div class="card-body">
+            <div class="toolbar">
+                <button type="button" id="exportBtn">Export results (.xlsx)</button>
+                <button type="button" id="mcsBtn" disabled>Download updated MCS (.xlsx)</button>
+                <button type="button" id="saveMcrBtn" class="run" disabled>Save MCR item</button>
+                <button type="button" id="goTrackerBtn" class="quiet">View tracker</button>
+                <label class="portal-note">WIF table resource <select id="runResourceView"></select></label>
+            </div>
+            <h3>EUPH Input &amp; Delta Calculation <span class="hint">(edit the green cells; everything below recalculates)</span></h3>
+            <div class="scroll" id="euphOut"></div>
+            <h3>SDA Analysis</h3>
+            <div class="scroll" id="sdaOut"></div>
+            <h3>Summary</h3>
+            <div class="scroll" id="summaryOut"></div>
+        </div>
+    </section>
+    </div>
+    <section class="card hidden-view" id="trackerView">
+        <h2 style="background:#193d35">AutoMCR Log queue</h2>
+        <div class="card-body">
+            <div class="tracker-toolbar">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                    <input id="trackerSearch" type="search" placeholder="Search product, resource, owner..." aria-label="Search tracker">
+                    <select id="trackerStatusFilter"><option value="">All statuses</option><option>Draft</option><option>Pending Review</option><option>Approved</option><option>Rejected</option><option>On hold</option><option>Dropped</option></select>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <button type="button" id="exportLogBtn">Export AutoMCR Log (.xlsx)</button>
+                    <button type="button" id="exportJsonBtn" class="quiet">Backup JSON</button>
+                    <button type="button" id="pasteAgentResultBtn" class="quiet">Paste agent result</button>
+                    <label class="quiet" style="padding:5px 10px;border-radius:4px;cursor:pointer;background:#e8eeea">Restore JSON<input id="importJsonInput" type="file" accept="application/json,.json" hidden></label>
+                </div>
+            </div>
+            <div id="compoundingPreview" hidden></div>
+            <div class="tracker-table-wrap">
+                <table class="tracker">
+                    <thead id="trackerHead"></thead>
+                    <tbody id="trackerBody"></tbody>
+                </table>
+                <div id="trackerEmpty" class="empty-state" hidden>No MCR items yet. Run an analysis and save it to start your log.</div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<script>
+"use strict";
+
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const YEARS = ["2024", "2025", "2026", "2027", "2028", "2029", "2030"];
+const MONTH_RE = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
+const SHEET_NAMES = {
+    sda: ["Capacity Target", "SDA_Data"],
+    euph: {
+        MOR: ["Impact Analysis - MOR Data", "EUPH_Data"],
+        POR: ["Impact Analysis - POR Data", "EUPH_Data"],
+        ENG: ["Impact Analysis - ENG Data", "EUPH_Data"]
+    },
+    cap: ["Tool Req Target EC", "Cap_Reset_Horizon"],
+    mcs: ["Sheet1", "MCS_file"]
+};
+const FILE_NOT_LOADED = { sda: "Not loaded", euph: "Not loaded - EUPH can be entered manually", cap: "Not loaded - SDA only", mcs: "Not loaded" };
+
+const CAP_RESET_FLOWTYPE_OPTIONS = ["ASSEMBLY 1", "ASSEMBLY 2", "ALL ASSEMBLY", "FINISH 1", "FINISH 2", "ALL FINISH",
+    "TEST 1", "TEST 2", "TEST 3", "TEST 4", "ALL TEST", "TEST & ASSEMBLY", "ASSEMBLY & FINISH", "TEST & FINISH"];
+const CAP_RESET_FLOWTYPE_GROUPS = {
+    "ALL ASSEMBLY": ["ASSEMBLY 1", "ASSEMBLY 2"],
+    "ALL FINISH": ["FINISH 1", "FINISH 2"],
+    "ALL TEST": ["TEST 1", "TEST 2", "TEST 3", "TEST 4"],
+    "TEST & ASSEMBLY": ["TEST 1", "TEST 2", "TEST 3", "TEST 4", "ASSEMBLY 1", "ASSEMBLY 2"],
+    "ASSEMBLY & FINISH": ["ASSEMBLY 1", "ASSEMBLY 2", "FINISH 1", "FINISH 2"],
+    "TEST & FINISH": ["TEST 1", "TEST 2", "TEST 3", "TEST 4", "FINISH 1", "FINISH 2"]
+};
+const CAP_RESET_REQUIREMENT_CATEGORIES = new Set(["ITEM REQ", "ITEM REQ NPI", "ITEM REQ NSM"]);
+const CAP_ALWAYS_TEXT_HEADERS = new Set(["CommonName", "Common Name", "OperationName", "Operation Name", "Operation",
+    "ResourceName", "Resource Name", "Resource", "ResourceDescription", "Resource Description", "Flowtype", "FlowType",
+    "Flow Type", "Category", "Factory", "ProductGroup", "Product Group", "AT_SubGroup", "AT SubGroup", "CEIDType", "CEID",
+    "ItemID", "Item ID"]);
+const EUPH_TEXT_COLUMNS = ["COMMONNAME", "COMMON NAME", "PRODUCT", "PRODUCT NAME", "OPERATION", "RESOURCE", "PARAMETER",
+    "VALUE TYPE", "PLATFORM", "FACTORY", "DIE_ARCHT_CD", "FORMFACTOR", "SUB_TECH", "DIVISION", "GROUPEDMK", "METRIC KEY"];
+
+const emptyData = () => ({ hasData: false, data: [], headers: [] });
+const state = { sda: emptyData(), euph: emptyData(), cap: emptyData(), mcsRows: null, mcsUpdated: null, run: null, resourceRuns: [] };
+
+const $ = id => document.getElementById(id);
+const str = v => v === undefined || v === null ? "" : String(v);
+const upper = v => str(v).trim().toUpperCase();
+const monthNum = abbr => MONTH_ABBR.indexOf(abbr) + 1;
+const num = v => v === "" || v === undefined || v === null || isNaN(Number(v)) ? 0 : Number(v);
+const productRowKey = p => `${p.commonName}||${p.resource}||${p.operation}||${p.factory}`;
+const euphKey = p => `${p.commonName}_${p.resource}_${p.operation}_${p.factory}`;
+
+function cleanPortalLabel(value) {
+    return str(value)
+        .replace(/(?:\([ \t]*)?\bagent-generated[ \t]*,[ \t]*unverified\b(?:[ \t]*\))?/gi, "")
+        .replace(/\|(?:[ \t]*\|)+/g, "|")
+        .replace(/^[ \t]*\|[ \t]*|[ \t]*\|[ \t]*$/g, "")
+        .replace(/[ \t]+([.,;:])/g, "$1")
+        .trim();
+}
+
+function el(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+        if (key === "class") node.className = value;
+        else if (key === "text") node.textContent = value;
+        else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+        else if (value !== undefined && value !== null && value !== false) node.setAttribute(key, value === true ? "" : value);
+    }
+    for (const child of children.flat()) {
+        if (child !== null && child !== undefined) node.append(child);
+    }
+    return node;
+}
+
+// Excel ROUND / ROUNDUP semantics (half away from zero; ROUNDUP away from zero).
+function excelRound(value, digits) {
+    const factor = Math.pow(10, digits);
+    return Math.sign(value) * Math.round(Math.abs(value) * factor + 1e-9) / factor;
+}
+function excelRoundUp(value) {
+    const cleaned = Math.round(value * 1e9) / 1e9;
+    return cleaned >= 0 ? Math.ceil(cleaned) : -Math.ceil(-cleaned);
+}
+function formatNumber(value, digits) {
+    if (value === "" || value === null || value === undefined) return "";
+    if (typeof value !== "number") return str(value);
+    if (digits === null || digits === undefined) return String(Number(value.toFixed(6)));
+    return (Math.abs(value) < 0.5 * Math.pow(10, -digits) ? 0 : value).toFixed(digits);
+}
+
+function formatInventory(value) {
+    return Number.isFinite(value) ? String(value) : "-";
+}
+
+// ---------- File reading ----------
+function getPreferredSheetNames(kind) {
+    if (kind === "euph") {
+        const stage = $("mfgStage") ? $("mfgStage").value : "MOR";
+        return SHEET_NAMES.euph[stage] || SHEET_NAMES.euph.MOR;
+    }
+    return SHEET_NAMES[kind] || [];
+}
+
+function getFallbackSheetName(workbook) {
+    if (!workbook || !Array.isArray(workbook.SheetNames) || !workbook.SheetNames.length) return "";
+    const activeIndex = Number(workbook.Workbook && workbook.Workbook.ActiveSheet);
+    if (!Number.isNaN(activeIndex) && workbook.SheetNames[activeIndex]) return workbook.SheetNames[activeIndex];
+    return workbook.SheetNames[0];
+}
+
+async function readFileRows(file, preferredSheet) {
+    const buffer = await file.arrayBuffer();
+    const isText = /\.(csv|txt|tsv)$/i.test(file.name);
+    const workbook = XLSX.read(buffer, { type: "array", cellNF: true, raw: isText });
+    const preferredNames = Array.isArray(preferredSheet) ? preferredSheet : [preferredSheet].filter(Boolean);
+    const normalizedNames = preferredNames.map(name => String(name).trim());
+    const sheetName = normalizedNames.find(name =>
+        workbook.SheetNames.some(sheet => sheet.trim().toUpperCase() === name.trim().toUpperCase())
+    ) || normalizedNames.find(name =>
+        workbook.SheetNames.some(sheet => sheet.trim().toLowerCase().includes(name.trim().toLowerCase()))
+    ) || getFallbackSheetName(workbook);
+    const chosenSheet = workbook.Sheets[sheetName] || workbook.Sheets[getFallbackSheetName(workbook)] || workbook.Sheets[workbook.SheetNames[0]];
+    if (!chosenSheet || !chosenSheet["!ref"]) return { rows: [], sheetName: sheetName || getFallbackSheetName(workbook) || "" };
+    const rows = XLSX.utils.sheet_to_json(chosenSheet, { header: 1, raw: true, defval: "", blankrows: false });
+    const range = XLSX.utils.decode_range(chosenSheet["!ref"]);
+    if (rows.length) {
+        for (let c = range.s.c; c <= range.e.c; c++) {
+            const cell = chosenSheet[XLSX.utils.encode_cell({ r: range.s.r, c })];
+            if (cell && cell.t === "n" && cell.z && XLSX.SSF.is_date(cell.z)) {
+                const date = XLSX.SSF.parse_date_code(cell.v);
+                rows[0][c - range.s.c] = `${MONTH_ABBR[date.m - 1]} ${date.y}`;
+            }
+        }
+    }
+    return { rows, sheetName: sheetName || getFallbackSheetName(workbook) || workbook.SheetNames[0] };
+}
+
+function parseLooseNumber(text) {
+    const plain = text.replace(/,/g, "");
+    // Scientific notation such as "1e+007" would otherwise be stripped to 1007.
+    if (/^[-+]?(\d+\.?\d*|\.\d+)e[-+]?\d+$/i.test(plain)) return Number(plain);
+    const value = parseFloat(text.replace(/[^\d.-]/g, ""));
+    return !isNaN(value) && /[\d.-]/.test(text) ? value : text;
+}
+
+// Disabled products are saved as 999999999 (often shown as 1e+007); treat as 0.
+const EUPH_DISABLED_THRESHOLD = 1e7;
+
+function parseSDA(rows) {
+    if (!rows.length) return emptyData();
+    const headers = rows[0].map(h => str(h));
+    const data = rows.slice(1).map(row => {
+        const record = {};
+        headers.forEach((header, j) => { record[header] = typeof row[j] === "number" ? row[j] : str(row[j]); });
+        return record;
+    });
+    return { hasData: true, data, headers };
+}
+
+function normalizeLeadingBlankColumns(rows) {
+    const maxCols = Math.max(0, ...rows.map(r => r.length));
+    let firstDataCol = 0;
+
+    for (let col = 0; col < maxCols; col++) {
+        const hasValue = rows.some(row => {
+            const value = row[col];
+            return value !== undefined && value !== null && String(value).trim() !== "";
+        });
+        if (hasValue) {
+            firstDataCol = col;
+            break;
+        }
+    }
+
+    return rows.map(row => row.slice(firstDataCol));
+}
+
+function findEUPHHeaderIndex(rows) {
+    const required = ["COMMONNAME", "OPERATION", "RESOURCE", "PARAMETER", "VALUE TYPE"];
+
+    for (let i = 0; i < rows.length; i++) {
+        const row = (rows[i] || []).map(v => String(v).trim().toUpperCase());
+        const hasRequired = required.some(field => row.includes(field));
+        const hasQuarter = row.some(value => /^\d{4}Q[1-4]$/i.test(value));
+
+        if (hasRequired && hasQuarter) return i;
+    }
+
+    return 0;
+}
+
+function parseEUPH(rows) {
+    if (!rows.length) return emptyData();
+
+    const cleanedRows = normalizeLeadingBlankColumns(rows);
+    const headerIndex = findEUPHHeaderIndex(cleanedRows);
+    const headers = cleanedRows[headerIndex].map(h => str(h).trim());
+    const textIndices = new Set();
+    headers.forEach((header, index) => {
+        if (EUPH_TEXT_COLUMNS.some(col => header.toUpperCase().includes(col))) textIndices.add(index);
+    });
+    const data = cleanedRows.slice(headerIndex + 1).map(row => {
+        const record = {};
+        headers.forEach((header, j) => {
+            const text = str((row && row[j]) ?? "").trim();
+            const value = textIndices.has(j) ? text : parseLooseNumber(text);
+            record[header] = /^\d{4}Q[1-4]$/.test(header) && typeof value === "number" && value >= EUPH_DISABLED_THRESHOLD ? 0 : value;
+        });
+        return record;
+    });
+    return { hasData: true, data, headers };
+}
+
+function mergeEUPH(parts) {
+    if (!parts.length) return emptyData();
+    const headers = [];
+    const seen = new Set();
+    for (const part of parts) {
+        for (const header of part.headers) {
+            if (header && !seen.has(header)) { seen.add(header); headers.push(header); }
+        }
+    }
+    return { hasData: true, data: parts.flatMap(part => part.data), headers };
+}
+
+const euphFiles = [];
+
+async function parseEUPHFile(file) {
+    try {
+        const { rows, sheetName } = await readFileRows(file, getPreferredSheetNames("euph"));
+        const parsed = parseEUPH(rows);
+        return { parsed, info: `[${sheetName}] ${parsed.data.length} rows`, ok: true };
+    } catch (error) {
+        return { parsed: emptyData(), info: `could not read (${error.message})`, ok: false };
+    }
+}
+
+function refreshEUPH() {
+    state.euph = mergeEUPH(euphFiles.filter(entry => entry.parsed.hasData).map(entry => entry.parsed));
+    const status = $("statusEuph");
+    status.className = "file-status";
+    if (!euphFiles.length) {
+        status.textContent = FILE_NOT_LOADED.euph;
+    } else {
+        const failed = euphFiles.filter(entry => !entry.ok).length;
+        status.textContent = `Loaded ${state.euph.data.length} rows from ${euphFiles.length - failed} of ${euphFiles.length} file(s)`;
+        status.classList.add(failed ? "err" : "ok");
+    }
+    $("euphFileList").replaceChildren(...euphFiles.map(entry => el("li", { class: entry.ok ? "" : "err" },
+        el("span", { text: `${entry.file.name} ${entry.info}` }),
+        el("button", {
+            type: "button", class: "file-remove", text: "×", title: `Remove ${entry.file.name}`,
+            onclick: () => { euphFiles.splice(euphFiles.indexOf(entry), 1); refreshEUPH(); }
+        }))));
+    refreshOptions();
+}
+
+async function addEUPHFiles(files) {
+    const sameFile = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+    const added = files.filter(file => !euphFiles.some(entry => sameFile(entry.file, file)));
+    if (!added.length) return;
+    $("statusEuph").textContent = "Reading...";
+    for (const file of added) euphFiles.push({ file, ...(await parseEUPHFile(file)) });
+    refreshEUPH();
+}
+
+async function reloadEUPHFiles() {
+    $("statusEuph").textContent = "Reading...";
+    for (const entry of euphFiles) Object.assign(entry, await parseEUPHFile(entry.file));
+    refreshEUPH();
+}
+
+function findCapResetHeaderIndex(rows) {
+    const required = ["RESOURCE", "FLOWTYPE", "CATEGORY", "FACTORY", "ITEM ID", "ITEMID"];
+
+    for (let i = 0; i < rows.length; i++) {
+        const row = (rows[i] || []).map(v => String(v).trim());
+        const upperRow = row.map(v => v.toUpperCase());
+        const hasTextField = required.some(field => upperRow.some(value => value === field || value.includes(field)));
+        const hasMonthField = upperRow.some(value => new RegExp(`^(${MONTH_RE})\\s+\\d{4}$`, "i").test(value) || /^\d{4}Q[1-4]$/i.test(value));
+
+        if (hasTextField && hasMonthField) return i;
+    }
+
+    return 0;
+}
+
+function parseCapReset(rows) {
+    if (!rows.length) return emptyData();
+
+    const cleanedRows = normalizeLeadingBlankColumns(rows);
+    const headerIndex = findCapResetHeaderIndex(cleanedRows);
+    const original = cleanedRows[headerIndex].map(h => str(h).trim());
+    const headers = [], keep = [], seen = new Set();
+    original.forEach((header, i) => {
+        if (!seen.has(header)) { headers.push(header); keep.push(i); seen.add(header); }
+    });
+    const textIndices = new Set();
+    const sampleSize = Math.min(10, cleanedRows.length - headerIndex - 1);
+    headers.forEach((header, j) => {
+        if (CAP_ALWAYS_TEXT_HEADERS.has(header)) { textIndices.add(j); return; }
+        if (new RegExp(`^(${MONTH_RE})\\s+\\d{4}$`).test(header)) return;
+        let numeric = 0, text = 0;
+        for (let i = 1; i <= sampleSize; i++) {
+            const cell = str((cleanedRows[headerIndex + i] || [])[keep[j]]).trim();
+            if (cell === "" || cell === "0") continue;
+            const value = parseFloat(cell.replace(/[^\d.-]/g, ""));
+            if (!isNaN(value) && /[\d.-]/.test(cell)) numeric++; else text++;
+        }
+        if (numeric + text > 0 && text / (numeric + text) > 0.5) textIndices.add(j);
+    });
+    const data = cleanedRows.slice(headerIndex + 1).map(row => {
+        const record = {};
+        headers.forEach((header, j) => {
+            const text = str(row[keep[j]]).trim();
+            record[header] = textIndices.has(j) ? text : parseLooseNumber(text);
+        });
+        return record;
+    });
+    return { hasData: true, data, headers };
+}
+
+// ---------- MCS WIF EUPH update ----------
+function buildUpdatedMCS(mcsRows, euph) {
+    if (!mcsRows || mcsRows.length <= 1) return null;
+    const rows = mcsRows.map(row => row.slice());
+    const findIndex = (headers, candidates) => {
+        const normalized = headers.map(h => str(h).trim().toUpperCase());
+        for (const candidate of candidates) {
+            const index = normalized.indexOf(candidate.toUpperCase());
+            if (index !== -1) return index;
+        }
+        return -1;
+    };
+    let metricKeyIndex = findIndex(rows[0], ["Metric Key", "MetricKey"]);
+    let sourceMkIndex = findIndex(rows[0], ["Source MK", "SourceMK"]);
+    let euphIndex = findIndex(rows[0], ["EUPH"]);
+    if (metricKeyIndex === -1 || sourceMkIndex === -1 || euphIndex === -1) return null;
+
+    let wifIndex = findIndex(rows[0], ["WIF EUPH"]);
+    if (wifIndex === -1) {
+        const width = Math.max(...rows.map(row => row.length));
+        for (const row of rows) {
+            while (row.length < width) row.push("");
+            row.splice(euphIndex, 0, "");
+        }
+        wifIndex = euphIndex;
+        euphIndex++;
+        if (metricKeyIndex >= wifIndex) metricKeyIndex++;
+        if (sourceMkIndex >= wifIndex) sourceMkIndex++;
+    }
+    rows[0][wifIndex] = "WIF EUPH";
+    if (!euph.hasData || !euph.data.length) return rows;
+
+    const dateColumns = euph.headers.filter(h => /^\d{4}Q[1-4]$/.test(h.trim())).sort().reverse();
+    if (!dateColumns.length) return rows;
+    const valueColumn = dateColumns[0];
+    const toKey = v => str(v).trim().toUpperCase();
+    const digits = v => str(v).replace(/[^\d]/g, "");
+    const candidatesFor = raw => {
+        const text = str(raw).trim();
+        if (!text) return [];
+        const list = [];
+        const add = c => { if (c && !list.includes(c)) list.push(c); };
+        add(toKey(text));
+        for (const part of text.split(/[\s,;|/]+/).filter(p => p.trim())) {
+            add(toKey(part));
+            add(digits(part));
+        }
+        const all = digits(text);
+        add(all);
+        for (let start = 0; all.length >= 6 && start <= all.length - 6; start += 6) add(all.substring(start, start + 6));
+        return list;
+    };
+
+    const toBe = new Map(), asIs = new Map();
+    for (const row of euph.data) {
+        if (upper(row["Parameter"]) !== "FINAL EUPH") continue;
+        const valueType = upper(row["Value Type"]);
+        const isToBe = valueType === "TO-BE" || valueType === "TOBE";
+        const isAsIs = valueType === "AS-IS" || valueType === "ASIS";
+        if (!isToBe && !isAsIs) continue;
+        const rawKey = row["Metric Key"] || row["MetricKey"] || "";
+        const key = toKey(rawKey), keyDigits = digits(rawKey);
+        if (!key && !keyDigits) continue;
+        const value = parseFloat(str(row[valueColumn]).replace(/,/g, ""));
+        if (isNaN(value) || value <= 0) continue;
+        const target = isToBe ? toBe : asIs;
+        if (key && !target.has(key)) target.set(key, value);
+        if (keyDigits && keyDigits !== key && !target.has(keyDigits)) target.set(keyDigits, value);
+    }
+    const merged = new Map(asIs);
+    for (const [key, value] of toBe) merged.set(key, value);
+
+    const lookup = (map, row) => {
+        const key = toKey(row[metricKeyIndex]), keyDigits = digits(row[metricKeyIndex]);
+        if (key && map.has(key)) return map.get(key);
+        if (keyDigits && map.has(keyDigits)) return map.get(keyDigits);
+        for (const candidate of candidatesFor(row[sourceMkIndex])) {
+            if (map.has(candidate)) return map.get(candidate);
+        }
+        return "";
+    };
+    for (let i = 1; i < rows.length; i++) {
+        const wifValue = lookup(merged, rows[i]);
+        const asIsValue = lookup(asIs, rows[i]);
+        rows[i][wifIndex] = wifValue;
+        rows[i][euphIndex] = asIsValue;
+    }
+    return rows;
+}
+
+// ---------- Dropdown sources ----------
+function uniqueSorted(values) { return [...new Set(values.filter(v => v))].sort(); }
+const rowCommonName = row => str(row["CommonName"]).trim() || str(row["Common Name"]).trim() || str(row["Product"]).trim();
+
+function refreshOptions() {
+    const sdaRows = state.sda.hasData ? state.sda.data : [];
+    const euphRows = state.euph.hasData ? state.euph.data : [];
+    const commonNames = uniqueSorted([...sdaRows, ...euphRows].map(rowCommonName));
+    const resources = uniqueSorted(sdaRows.map(r => str(r["ResourceName"]).trim()));
+    const operations = uniqueSorted([...sdaRows, ...euphRows].map(r => str(r["Operation"]).trim()));
+    const factories = uniqueSorted(["PG", ...euphRows.map(r => str(r["Factory"]).trim()), ...sdaRows.map(r => str(r["Factory"]).trim())]);
+    const groups = uniqueSorted(sdaRows.map(r => str(r["ConversionGroupName"]).trim() || str(r["Conversion Group Name"]).trim()));
+
+    fillDatalist("dlCommon", commonNames);
+    fillDatalist("dlOperation", operations);
+    fillDatalist("dlFactory", factories);
+    fillSelect("productFactory", factories.length ? ["PG", ...factories.filter(v => v && v !== "PG")] : ["PG"], "PG");
+    fillSelect("resource", resources.length ? ["", ...resources] : [""], resources.length ? "Select resource" : "Load SDA first");
+    fillSelect("convGroup", ["default", ...groups]);
+
+    state.mcsUpdated = buildUpdatedMCS(state.mcsRows, state.euph);
+    $("mcsBtn").disabled = !state.mcsUpdated;
+}
+
+function fillDatalist(id, values) {
+    const list = $(id);
+    list.replaceChildren(...values.map(v => el("option", { value: v })));
+}
+
+function fillSelect(id, values, emptyLabel) {
+    const select = $(id);
+    const previous = select.multiple ? [...select.selectedOptions].map(option => option.value) : [select.value];
+    select.replaceChildren(...values.map(v => el("option", { value: v, text: v === "" ? emptyLabel : v })));
+    if (select.multiple) {
+        for (const option of select.options) option.selected = previous.includes(option.value);
+    } else if (values.includes(previous[0])) select.value = previous[0];
+}
+
+async function onFileChosen(kind) {
+    const input = $({ sda: "fileSda", euph: "fileEuph", cap: "fileCap", mcs: "fileMcs" }[kind]);
+    const status = $({ sda: "statusSda", euph: "statusEuph", cap: "statusCap", mcs: "statusMcs" }[kind]);
+    const file = input.files[0];
+    status.className = "file-status";
+    if (!file) {
+        if (kind === "mcs") state.mcsRows = null; else state[kind] = emptyData();
+        status.textContent = FILE_NOT_LOADED[kind];
+        refreshOptions();
+        return;
+    }
+    status.textContent = "Reading...";
+    try {
+        const preferredSheet = kind === "euph" ? getPreferredSheetNames(kind) : SHEET_NAMES[kind];
+        const { rows, sheetName } = await readFileRows(file, preferredSheet);
+        if (kind === "sda") state.sda = parseSDA(rows);
+        else if (kind === "euph") state.euph = parseEUPH(rows);
+        else if (kind === "cap") state.cap = parseCapReset(rows);
+        else state.mcsRows = rows.length ? rows : null;
+        status.textContent = `Loaded ${Math.max(rows.length - 1, 0)} rows from "${sheetName}"`;
+        status.classList.add("ok");
+    } catch (error) {
+        if (kind === "mcs") state.mcsRows = null; else state[kind] = emptyData();
+        status.textContent = `Could not read file: ${error.message}`;
+        status.classList.add("err");
+    }
+    refreshOptions();
+}
+
+// ---------- Period helpers ----------
+function getMonthsForQuarter(quarter, year) {
+    const start = (quarter - 1) * 3;
+    return [0, 1, 2].map(i => ({ name: MONTH_NAMES[start + i], abbr: MONTH_ABBR[start + i], year }));
+}
+
+function generateDateHeaders(cfg, sdaHeaders = []) {
+    const headers = [];
+    if (cfg.mode === "weekly") {
+        let week = cfg.startWeek, year = cfg.wStartYear;
+        if (year * 52 + week > cfg.wEndYear * 52 + cfg.endWeek) throw new Error("Ending week must not be before the starting week.");
+        while (true) {
+            headers.push(`WW${String(week).padStart(2, "0")} ${year}`);
+            if (week === cfg.endWeek && year === cfg.wEndYear) break;
+            week++;
+            if (week > 52) { week = 1; year++; }
+        }
+        if (cfg.wExtendMonthly) {
+            const lastWeek = getWeeklyPeriodInfo(headers[headers.length - 1], sdaHeaders);
+            let monthIndex = lastWeek.year * 12 + monthNum(lastWeek.month);
+            const endMonthIndex = cfg.wCapEndYear * 12 + MONTH_NAMES.indexOf(cfg.wCapEndMonth);
+            if (endMonthIndex < monthIndex) throw new Error("Cap Reset ending month must be after the SDA ending week's month.");
+            while (monthIndex <= endMonthIndex) {
+                const month = monthIndex % 12, monthYear = Math.floor(monthIndex / 12);
+                headers.push(`${MONTH_ABBR[month]}'${String(monthYear).substring(2)}`);
+                monthIndex++;
+            }
+        }
+    } else if (cfg.mode.startsWith("quarterly")) {
+        let quarter = cfg.qStart, year = cfg.qStartYear;
+        if (year * 4 + quarter > cfg.qEndYear * 4 + cfg.qEnd) throw new Error("Ending quarter must not be before the starting quarter.");
+        const suffix = cfg.mode === "quarterly-average" ? "Avg" : "Worst";
+        while (true) {
+            headers.push(`Q${quarter} ${String(year).substring(2)}_${suffix}`);
+            if (year === cfg.qEndYear && quarter === cfg.qEnd) break;
+            quarter++;
+            if (quarter > 4) { quarter = 1; year++; }
+        }
+    } else {
+        let month = MONTH_NAMES.indexOf(cfg.mStartMonth), year = cfg.mStartYear;
+        const endMonth = MONTH_NAMES.indexOf(cfg.mEndMonth);
+        if (year * 12 + month > cfg.mEndYear * 12 + endMonth) throw new Error("Ending month must not be before the starting month.");
+        while (true) {
+            const abbr = MONTH_ABBR[month], yy = String(year).substring(2);
+            headers.push(cfg.mode === "monthly-average" ? `${abbr} ${yy}_Avg` : `${abbr}'${yy}`);
+            if (year === cfg.mEndYear && month === endMonth) break;
+            month++;
+            if (month > 11) { month = 0; year++; }
+        }
+    }
+    return headers;
+}
+
+function getDisplayHeader(header, mode) {
+    if (mode.startsWith("quarterly")) {
+        const match = header.match(/Q(\d+)\s+(\d+)(?:_Avg|_Worst)?/);
+        if (match) return `Q${match[1]}'${match[2]}`;
+    }
+    return header;
+}
+
+function getWeeklyPeriodInfo(periodHeader, sdaHeaders = []) {
+    const period = periodHeader.match(/^WW(\d{2}) (\d{4})$/);
+    if (!period || Number(period[1]) < 1 || Number(period[1]) > 52) return null;
+    const months = uniqueSorted(sdaHeaders.filter(header => matchesSDAWeek(header, periodHeader, sdaHeaders))
+        .map(header => {
+            const month = header.match(new RegExp(`\\b(${MONTH_RE})\\b`, "i"));
+            return month ? month[1][0].toUpperCase() + month[1].substring(1).toLowerCase() : "";
+        }));
+    if (months.length > 1) throw new Error(`Cannot identify a unique month for ${periodHeader} from SDA weekly headers.`);
+    const monthEnds = [4, 8, 13, 17, 21, 26, 30, 34, 39, 43, 47, 52];
+    return { month: months[0] || MONTH_ABBR[monthEnds.findIndex(end => Number(period[1]) <= end)], year: Number(period[2]) };
+}
+
+function getEUPHQuarterForPeriod(periodHeader, mode, sdaHeaders, capHeaders = []) {
+    const quarterMatch = periodHeader.match(/^Q([1-4])\s+(\d{2})_(?:Avg|Worst)$/);
+    if (quarterMatch) return `20${quarterMatch[2]}Q${quarterMatch[1]}`;
+    const monthMatch = periodHeader.match(/^([A-Za-z]{3})(?:'|\s+)(\d{2})(?:_Avg)?$/);
+    if (monthMatch && monthNum(monthMatch[1]) > 0) return `20${monthMatch[2]}Q${Math.ceil(monthNum(monthMatch[1]) / 3)}`;
+
+    if (mode === "weekly") {
+        const info = getWeeklyPeriodInfo(periodHeader, sdaHeaders);
+        if (info && (sdaHeaders.some(header => matchesSDAWeek(header, periodHeader, sdaHeaders)) || capHeaders.includes(`${info.month} ${info.year}`))) {
+            return `${info.year}Q${Math.ceil(monthNum(info.month) / 3)}`;
+        }
+        throw new Error(`Cannot identify a unique month and year for ${periodHeader} from SDA weekly headers. Add an explicit month/year header for this week.`);
+    }
+    throw new Error(`Cannot map analysis period ${periodHeader} to an EUPH quarter.`);
+}
+
+// ---------- SDA / Cap Reset source selection ----------
+const sdaAvailabilityCache = new WeakMap();
+function getSDAPeriodAvailability(sda) {
+    if (sdaAvailabilityCache.has(sda)) return sdaAvailabilityCache.get(sda);
+    const availableYears = new Set();
+    let lastAvailableMonth = null;
+    for (const raw of sda.headers) {
+        const header = str(raw).trim();
+        const yearMatch = header.match(/\b(\d{2})(?:_Avg)?\b/);
+        if (yearMatch) {
+            const year = parseInt("20" + yearMatch[1]);
+            if (year >= 2020 && year <= 2030) availableYears.add(year);
+        }
+        const fullYear = header.match(/\b(20\d{2})\b/);
+        if (fullYear) {
+            const year = parseInt(fullYear[1]);
+            if (year >= 2020 && year <= 2030) availableYears.add(year);
+        }
+        const month = header.match(new RegExp(`(${MONTH_RE})['’\\s]*(\\d{2,4})`, "i"));
+        if (month) {
+            const year = parseInt(month[2].length === 2 ? "20" + month[2] : month[2]);
+            if (!lastAvailableMonth || year > lastAvailableMonth.year ||
+                (year === lastAvailableMonth.year && monthNum(month[1]) > monthNum(lastAvailableMonth.month))) {
+                lastAvailableMonth = { month: month[1], year };
+            }
+        }
+    }
+    const result = { availableYears, lastAvailableMonth };
+    sdaAvailabilityCache.set(sda, result);
+    return result;
+}
+
+function extractPeriodInfo(header, mode) {
+    if (mode.startsWith("quarterly")) {
+        const match = header.match(/Q(\d+)\s+(\d+)/);
+        if (!match) return null;
+        const year = parseInt("20" + match[2]);
+        return { month: getMonthsForQuarter(parseInt(match[1]), year)[0].abbr, year };
+    }
+    if (header.includes("'")) {
+        const parts = header.split("'");
+        return { month: parts[0], year: parseInt("20" + parts[1]) };
+    }
+    const parts = header.split(" ");
+    if (parts.length < 2) return null;
+    return { month: parts[0], year: parseInt("20" + parts[1].replace("_Avg", "")) };
+}
+
+function checkYearContextInHeaders(headers, current, year) {
+    const index = headers.indexOf(current);
+    if (index === -1) return false;
+    const explicitDate = current.match(new RegExp(`\\b(${MONTH_RE})[-'’\\s]+(20\\d{2}|\\d{2})(?=_|\\b)`, "i"));
+    if (explicitDate) return Number(explicitDate[2].length === 2 ? "20" + explicitDate[2] : explicitDate[2]) === year;
+    const currentMonth = current.match(new RegExp(`\\b(${MONTH_RE})\\b`, "i"));
+    if (!currentMonth) return false;
+    const datedMonths = [];
+    for (let i = 0; i < headers.length; i++) {
+        const date = str(headers[i]).match(new RegExp(`\\b(${MONTH_RE})[-'’\\s]+(20\\d{2}|\\d{2})(?=_|\\b)`, "i"));
+        if (!date || date[1].toUpperCase() !== currentMonth[1].toUpperCase()) continue;
+        const parsedYear = parseInt(date[2].length === 2 ? "20" + date[2] : date[2]);
+        datedMonths.push({ distance: Math.abs(i - index), year: parsedYear });
+    }
+    datedMonths.sort((a, b) => a.distance - b.distance);
+    return datedMonths.length > 0 && datedMonths[0].year === year &&
+        (datedMonths.length === 1 || datedMonths[0].distance < datedMonths[1].distance || datedMonths[0].year === datedMonths[1].year);
+}
+
+function checkSDAHasPeriod(header, sda, mode, info) {
+    if (!getSDAPeriodAvailability(sda).availableYears.has(info.year)) return false;
+    if (mode === "quarterly-average" || mode === "monthly-average") {
+        return sda.headers.some(h => h.toUpperCase() === header.toUpperCase());
+    }
+    if (mode === "quarterly-worst") {
+        const match = header.match(/Q(\d+)\s+(\d+)_Worst/);
+        if (!match) return false;
+        return getMonthsForQuarter(parseInt(match[1]), parseInt("20" + match[2])).some(month =>
+            sda.headers.some(h => h.toUpperCase().includes(month.abbr.toUpperCase()) && checkYearContextInHeaders(sda.headers, h, month.year)));
+    }
+    return sda.headers.some(h => {
+        const text = h.toUpperCase();
+        return text.includes("WW") && text.includes(info.month.toUpperCase()) && checkYearContextInHeaders(sda.headers, h, info.year);
+    });
+}
+
+function convertPeriodHeaderToCapResetFormat(header, mode) {
+    const quarter = header.match(/Q(\d+)\s+(\d{2,4})/i);
+    if (quarter) {
+        const parsed = parseInt(quarter[2]);
+        const year = parsed < 100 ? 2000 + parsed : parsed;
+        return `${getMonthsForQuarter(parseInt(quarter[1]), year)[0].abbr} ${year}`;
+    }
+    const avgOrWorst = header.match(/^([A-Za-z]{3})\s+(\d{2,4})_(?:Avg|Worst)$/i);
+    if (avgOrWorst) {
+        const parsed = parseInt(avgOrWorst[2]);
+        return `${avgOrWorst[1]} ${parsed < 100 ? 2000 + parsed : parsed}`;
+    }
+    const apostrophe = header.match(/^([A-Za-z]{3})'(\d{2})$/i);
+    if (apostrophe) return `${apostrophe[1]} ${2000 + parseInt(apostrophe[2])}`;
+    const monthYear = header.match(/^([A-Za-z]{3})\s+(\d{4})$/i);
+    if (monthYear) return `${monthYear[1]} ${monthYear[2]}`;
+    const info = extractPeriodInfo(header, mode);
+    return info ? `${info.month} ${info.year}` : "";
+}
+
+function getCapResetColumnsForPeriod(header, mode, capHeaders, sdaHeaders = []) {
+    if (mode === "weekly" && /^WW/.test(header)) {
+        const info = getWeeklyPeriodInfo(header, sdaHeaders);
+        const column = info ? `${info.month} ${info.year}` : "";
+        return capHeaders.includes(column) ? [column] : [];
+    }
+    if (mode.startsWith("quarterly")) {
+        const match = header.match(/^Q([1-4])\s+(\d{2})_(?:Avg|Worst)$/);
+        if (!match) return [];
+        return getMonthsForQuarter(parseInt(match[1]), 2000 + parseInt(match[2]))
+            .map(month => `${month.abbr} ${month.year}`).filter(column => capHeaders.includes(column));
+    }
+    const column = convertPeriodHeaderToCapResetFormat(header, mode);
+    return capHeaders.includes(column) ? [column] : [];
+}
+
+function shouldUseCapResetForPeriod(header, sda, cap, mode) {
+    if (!cap || !cap.hasData) return false;
+    if (mode === "weekly") {
+        return !sda.headers.some(column => matchesSDAWeek(column, header, sda.headers)) &&
+            getCapResetColumnsForPeriod(header, mode, cap.headers, sda.headers).length > 0;
+    }
+    const availability = getSDAPeriodAvailability(sda);
+    const info = extractPeriodInfo(header, mode);
+    if (!info) return false;
+    const hasCapPeriod = getCapResetColumnsForPeriod(header, mode, cap.headers).length > 0;
+    const last = availability.lastAvailableMonth;
+    if (last && (info.year > last.year || (info.year === last.year && monthNum(info.month) > monthNum(last.month)))) return hasCapPeriod;
+    if (!availability.availableYears.has(info.year)) return hasCapPeriod;
+    if (checkSDAHasPeriod(header, sda, mode, info)) return false;
+    return hasCapPeriod;
+}
+
+function getPeriodSourceLabel(header, mode, sda, cap) {
+    if (!shouldUseCapResetForPeriod(header, sda, cap, mode)) return "SDA (CC)";
+    if (mode === "weekly") return `Cap Reset (EC, monthly peak: ${getCapResetColumnsForPeriod(header, mode, cap.headers, sda.headers)[0]})`;
+    const monthCount = getCapResetColumnsForPeriod(header, mode, cap.headers).length;
+    return mode.startsWith("quarterly") && monthCount < 3 ? `Cap Reset (EC, ${monthCount}/3 months)` : "Cap Reset (EC)";
+}
+
+// ---------- Value extraction ----------
+function matchesSDAWeek(sourceHeader, periodHeader, headers) {
+    const period = periodHeader.match(/^WW(\d{2}) (\d{4})$/);
+    const source = str(sourceHeader).match(/\bWW(\d{2})\b/i);
+    return !!(period && source && source[1] === period[1] && checkYearContextInHeaders(headers, sourceHeader, Number(period[2])));
+}
+
+function columnSums(rows, columns) {
+    return columns.map(column => rows.reduce((sum, row) => {
+        const value = parseFloat(str(row[column]) || "0");
+        return isNaN(value) ? sum : sum + value;
+    }, 0));
+}
+const maxOrZero = values => values.reduce((max, v) => v > max ? v : max, 0);
+
+function getValueForPeriod(rows, header, headers, mode) {
+    if (mode === "weekly") {
+        return maxOrZero(columnSums(rows, headers.filter(h => matchesSDAWeek(h, header, headers))));
+    }
+    if (mode === "quarterly-average" || mode === "monthly-average") {
+        return maxOrZero(columnSums(rows, headers.filter(h => h.toUpperCase() === header.toUpperCase())));
+    }
+    const weekColumnsFor = (abbr, year) => headers.filter(h =>
+        h.toUpperCase().includes("WW") && h.toUpperCase().includes(abbr.toUpperCase()) && checkYearContextInHeaders(headers, h, year));
+    if (mode === "quarterly-worst") {
+        const match = header.match(/Q(\d+)\s+(\d+)_Worst/);
+        if (!match) return 0;
+        return maxOrZero(getMonthsForQuarter(parseInt(match[1]), parseInt("20" + match[2]))
+            .map(month => maxOrZero(columnSums(rows, weekColumnsFor(month.abbr, month.year)))));
+    }
+    const info = extractPeriodInfo(header, mode);
+    return info ? maxOrZero(columnSums(rows, weekColumnsFor(info.month, info.year))) : 0;
+}
+
+const isCapRequirement = row => CAP_RESET_REQUIREMENT_CATEGORIES.has(upper(row["Category"]));
+const capFlowType = row => str(row["Flowtype"]).trim() || str(row["FlowType"]).trim() || str(row["Flow Type"]).trim();
+
+function capResourceRows(cap, resource) {
+    const key = resource.toUpperCase();
+    return cap.data.filter(row => str(row["ResourceName"]).toUpperCase().includes(key) || str(row["Resource"]).toUpperCase().includes(key));
+}
+
+function filterFlowTypes(rows, flowTypes) {
+    if (!flowTypes.length) return rows;
+    const allowed = new Set(flowTypes.map(f => f.trim().toUpperCase()));
+    return rows.filter(row => allowed.has(capFlowType(row).toUpperCase()));
+}
+
+function getCapResetValueForPeriod(rows, header, capHeaders, mode, sdaHeaders = []) {
+    const columns = getCapResetColumnsForPeriod(header, mode, capHeaders, sdaHeaders);
+    if (!columns.length) return 0;
+    const totals = columnSums(rows, columns);
+    if (mode === "quarterly-average") return totals.reduce((a, b) => a + b, 0) / totals.length;
+    return mode === "quarterly-worst" ? Math.max(...totals) : totals[0];
+}
+
+function getCapResetInventory(cap, resource, header, mode, sdaHeaders = []) {
+    const rows = capResourceRows(cap, resource).filter(row => upper(row["Category"]) === "INVENTORY");
+    return getCapResetValueForPeriod(rows, header, cap.headers, mode, sdaHeaders);
+}
+
+function getCapResetTotalFractional(cap, resource, header, mode, flowTypes, sdaHeaders = []) {
+    const rows = filterFlowTypes(capResourceRows(cap, resource).filter(isCapRequirement), flowTypes);
+    return getCapResetValueForPeriod(rows, header, cap.headers, mode, sdaHeaders);
+}
+
+function getCapResetProductValue(cap, product, header, mode, flowTypes, sdaHeaders = []) {
+    const operation = product.operation.toUpperCase();
+    const commonName = product.commonName.trim().toUpperCase();
+    const rows = capResourceRows(cap, product.resource).filter(row =>
+        (str(row["OperationName"]).toUpperCase().includes(operation) || str(row["Operation"]).toUpperCase().includes(operation)) &&
+        (upper(row["CommonName"]) || upper(row["Common Name"]) || upper(row["Product"]) || upper(row["ProductGroup"])) === commonName &&
+        isCapRequirement(row));
+    return getCapResetValueForPeriod(filterFlowTypes(rows, flowTypes), header, cap.headers, mode, sdaHeaders);
+}
+
+// ---------- EUPH extraction ----------
+function extractEUPHFromSource(source, products, quarter) {
+    const result = {};
+    const manual = product => {
+        result[euphKey(product)] = { initialEUPH: 0, finalEUPH: 0, deltaPercent: 0, initialVariable: 0, changeVariable: 0, variableName: "Manual Input" };
+    };
+    if (!source.hasData) { products.forEach(manual); return result; }
+    const dateColumns = source.headers.filter(h => /^\d{4}Q[1-4]$/.test(h)).sort();
+    const dateColumn = quarter || dateColumns[0];
+    if (!dateColumns.includes(dateColumn)) { products.forEach(manual); return result; }
+
+    const byResource = {};
+    for (const row of source.data) {
+        const resource = upper(row["Resource"]);
+        (byResource[resource] = byResource[resource] || []).push(row);
+    }
+    const resourceKeys = Object.keys(byResource);
+    const rowResource = row => str(row["Resource"]).trim() || str(row["ResourceName"]).trim() || str(row["Resource Name"]).trim();
+
+    for (const product of products) {
+        const resourceKey = product.resource.toUpperCase();
+        let rows = [];
+        for (const key of resourceKeys) if (key.includes(resourceKey)) rows.push(...byResource[key]);
+        if (!rows.length) {
+            rows = source.data.filter(row => upper(row["ResourceName"]).includes(resourceKey) || upper(row["Resource Name"]).includes(resourceKey));
+        }
+        // Chosen resource not in the Impact Analysis (e.g. child products listed under a parent resource).
+        const resourceMissing = !rows.length;
+        if (resourceMissing) rows = source.data;
+        const operationKey = product.operation.toUpperCase();
+        rows = rows.filter(row => upper(row["Operation"]).includes(operationKey) || upper(row["OperationName"]).includes(operationKey) || upper(row["Operation Name"]).includes(operationKey));
+        const nameKey = upper(product.commonName);
+        rows = rows.filter(row => {
+            const name = upper(row["CommonName"]) || upper(row["Common Name"]) || upper(row["Product"]);
+            return name === nameKey;
+        });
+        const factoryKey = product.factory.toUpperCase();
+        rows = rows.filter(row => (upper(row["Factory"]) || "PG") === factoryKey);
+        if (!rows.length) { manual(product); continue; }
+
+        let sourceResource = "", otherResources = [];
+        if (resourceMissing) {
+            const exactName = rows.filter(row => (upper(row["CommonName"]) || upper(row["Common Name"]) || upper(row["Product"])) === nameKey);
+            if (exactName.length) rows = exactName;
+            const matchedResources = uniqueSorted(rows.map(rowResource));
+            if (matchedResources.length) {
+                [sourceResource, ...otherResources] = matchedResources;
+                rows = rows.filter(row => rowResource(row) === sourceResource);
+            }
+        }
+
+        const groups = {};
+        for (const row of rows) {
+            const parameter = str(row["Parameter"]).trim();
+            (groups[parameter] = groups[parameter] || []).push(row);
+        }
+        let initialEUPH = 0, finalEUPH = 0, deltaPercent = 0, initialVariable = 0, changeVariable = 0, variableName = "";
+        for (const row of groups["FINAL EUPH"] || []) {
+            const valueType = upper(row["Value Type"]);
+            const value = parseFloat(str(row[dateColumn]) || "0") || 0;
+            if (valueType === "AS-IS") initialEUPH = value;
+            else if (valueType === "TO-BE") finalEUPH = value;
+            else if (valueType === "% CHANGE") deltaPercent = value;
+        }
+        const variableParameter = Object.keys(groups).find(p => p.toUpperCase() !== "FINAL EUPH" && p.toUpperCase() !== "PURE EUPH");
+        if (variableParameter !== undefined) {
+            variableName = variableParameter;
+            for (const row of groups[variableParameter]) {
+                const valueType = upper(row["Value Type"]);
+                const value = parseFloat(str(row[dateColumn]) || "0") || 0;
+                if (valueType === "AS-IS") initialVariable = value;
+                else if (valueType === "TO-BE") changeVariable = value;
+            }
+        }
+        if (initialEUPH > 0 && finalEUPH === 0 && deltaPercent !== 0) finalEUPH = initialEUPH * (1 + deltaPercent / 100);
+        if (initialEUPH > 0 || finalEUPH > 0) {
+            result[euphKey(product)] = { initialEUPH, finalEUPH, deltaPercent, initialVariable, changeVariable, variableName, sourceResource, otherResources };
+        } else {
+            manual(product);
+        }
+    }
+    return result;
+}
+
+// ---------- SDA + Cap Reset processing ----------
+function processSDAData(sda, cap, dateHeaders, products, mode, conversionGroup, flowTypes) {
+    const results = { inventory: {}, porProducts: {}, totalFractional: {}, totalRounded: {} };
+    const hasGroupFilter = conversionGroup.trim().length > 0;
+    const groupKey = conversionGroup.trim().toUpperCase();
+    const matchesGroup = row => !hasGroupFilter || (upper(row["ConversionGroupName"]) || upper(row["Conversion Group Name"])) === groupKey;
+
+    const sdaByResource = new Map();
+    for (const row of sda.data) {
+        const key = upper(row["ResourceName"]);
+        if (!sdaByResource.has(key)) sdaByResource.set(key, []);
+        sdaByResource.get(key).push(row);
+    }
+    const resourceCache = new Map();
+    const rowsForResource = resource => {
+        const key = resource.toUpperCase();
+        if (!resourceCache.has(key)) {
+            const matched = [];
+            for (const [indexKey, rows] of sdaByResource) if (indexKey.includes(key)) matched.push(...rows);
+            resourceCache.set(key, matched);
+        }
+        return resourceCache.get(key);
+    };
+
+    const productRows = new Map();
+    for (const product of products) {
+        const operation = product.operation.toUpperCase();
+        const name = product.commonName.toUpperCase();
+        productRows.set(productRowKey(product), rowsForResource(product.resource).filter(row =>
+            upper(row["Operation"]).includes(operation) &&
+            (upper(row["CommonName"]) || upper(row["Common Name"]) || upper(row["Product"])) === name &&
+            matchesGroup(row)));
+        results.porProducts[productRowKey(product)] = {};
+    }
+
+    const resources = [...new Set(products.map(p => p.resource))];
+    const inventoryParameter = hasGroupFilter ? "ALLOCATION INVENTORY" : "INVENTORY";
+    const requirementParameters = hasGroupFilter
+        ? ["REQUIREMENT (UNROUNDED)"]
+        : ["TOTAL REQUIREMENT (UNROUNDED)", "TOTAL REQUIREMENT UNROUNDED", "TOTAL UNROUNDED REQUIREMENT"];
+
+    for (const header of dateHeaders) {
+        let inventory = 0, totalFractional = 0;
+        const useCap = shouldUseCapResetForPeriod(header, sda, cap, mode);
+        for (const resource of resources) {
+            if (useCap) {
+                inventory += getCapResetInventory(cap, resource, header, mode, sda.headers);
+                totalFractional += getCapResetTotalFractional(cap, resource, header, mode, flowTypes, sda.headers);
+            } else {
+                const rows = rowsForResource(resource).filter(matchesGroup);
+                inventory += getValueForPeriod(rows.filter(r => upper(r["Parameter"]) === inventoryParameter), header, sda.headers, mode);
+                totalFractional += getValueForPeriod(rows.filter(r => requirementParameters.includes(upper(r["Parameter"]))), header, sda.headers, mode);
+            }
+        }
+        results.inventory[header] = inventory;
+        results.totalFractional[header] = totalFractional;
+        results.totalRounded[header] = Math.ceil(totalFractional);
+        for (const product of products) {
+            results.porProducts[productRowKey(product)][header] = useCap
+                ? getCapResetProductValue(cap, product, header, mode, flowTypes, sda.headers)
+                : getValueForPeriod(productRows.get(productRowKey(product)), header, sda.headers, mode);
+        }
+    }
+    return results;
+}
+
+function applyPriorBaseline(sdaResults, products, dateHeaders, displayHeaders, meta, excludedItemId) {
+    const priorRuns = [];
+    for (const item of trackerItems) {
+        if (item.itemId === excludedItemId || item.meta.cycle !== meta.cycle || ["Rejected", "Dropped"].includes(item.status)) continue;
+        for (const siteRun of getSiteRuns(item)) {
+            if (siteRun.site === meta.site && siteRun.resource === [...new Set(products.map(product => product.resource))].join(", ")) {
+                priorRuns.push(siteRun.snapshot);
+            }
+        }
+    }
+    if (!priorRuns.length) return;
+
+    const productDeltas = new Map();
+    for (const snapshot of priorRuns) {
+        for (const priorProduct of snapshot.products) {
+            const key = `${upper(priorProduct.commonName)}||${upper(priorProduct.operation)}`;
+            if (!productDeltas.has(key)) productDeltas.set(key, new Map());
+            const changes = productDeltas.get(key);
+            for (let index = 0; index < snapshot.periods.length; index++) {
+                const delta = num(priorProduct.wif[index]) - num(priorProduct.por[index]);
+                changes.set(snapshot.periods[index], (changes.get(snapshot.periods[index]) || 0) + delta);
+            }
+        }
+    }
+
+    for (let index = 0; index < dateHeaders.length; index++) {
+        const header = dateHeaders[index], period = displayHeaders[index];
+        let totalDelta = 0;
+        for (const snapshot of priorRuns) {
+            const priorIndex = snapshot.periods.indexOf(period);
+            if (priorIndex !== -1) totalDelta += num(snapshot.wifTotal[priorIndex]) - num(snapshot.porTotal[priorIndex]);
+        }
+        if (!totalDelta) continue;
+        sdaResults.totalFractional[header] += totalDelta;
+        for (const product of products) {
+            const key = `${upper(product.commonName)}||${upper(product.operation)}`;
+            const productDelta = productDeltas.get(key)?.get(period) || 0;
+            sdaResults.porProducts[productRowKey(product)][header] += productDelta;
+        }
+        sdaResults.totalRounded[header] = Math.ceil(sdaResults.totalFractional[header]);
+    }
+}
+
+// ---------- Run ----------
+function readConfig() {
+    const flowTypes = new Set();
+    for (const option of $("flowType").selectedOptions) {
+        for (const value of CAP_RESET_FLOWTYPE_GROUPS[option.value] || [option.value]) flowTypes.add(value);
+    }
+    return {
+        mode: $("period").value,
+        conversionGroup: $("convGroup").value === "default" ? "" : $("convGroup").value,
+        flowTypes: [...flowTypes],
+        mStartMonth: $("mStartMonth").value, mStartYear: +$("mStartYear").value,
+        mEndMonth: $("mEndMonth").value, mEndYear: +$("mEndYear").value,
+        startWeek: +$("wStart").value, endWeek: +$("wEnd").value,
+        wStartYear: +$("wStartYear").value, wEndYear: +$("wEndYear").value,
+        wExtendMonthly: $("wExtendMonthly").checked,
+        wCapEndMonth: $("wCapEndMonth").value, wCapEndYear: +$("wCapEndYear").value,
+        qStart: +$("qStart").value, qStartYear: +$("qStartYear").value,
+        qEnd: +$("qEnd").value, qEndYear: +$("qEndYear").value
+    };
+}
+
+function runAnalysis() {
+    const status = $("runStatus");
+    status.className = "";
+    status.textContent = "Processing...";
+    $("saveMcrBtn").disabled = true;
+    $("portalSaveStatus").textContent = "";
+    try {
+        if (!state.sda.hasData) throw new Error("Please load the SDA file first.");
+        const selectedResources = [...$("resource").selectedOptions].map(option => option.value).filter(Boolean);
+        if (!selectedResources.length) throw new Error("Please select at least one Global Resource.");
+
+        const inputProducts = [];
+        const factory = $("productFactory").value.trim() || "PG";
+        let missingOperation = 0;
+        for (const tr of $("productBody").rows) {
+            const commonName = tr.querySelector(".cn").value.trim();
+            const operation = tr.querySelector(".op").value.trim();
+            const cell = tr.querySelector(".rowStatus");
+            cell.textContent = "";
+            cell.className = "rowStatus";
+            if (!commonName) continue;
+            if (!operation) {
+                cell.textContent = "Missing Operation";
+                cell.classList.add("bad");
+                missingOperation++;
+                continue;
+            }
+            inputProducts.push({ commonName, operation, factory, statusCell: cell, extractionStatuses: [] });
+        }
+        if (!inputProducts.length) {
+            throw new Error(missingOperation ? `${missingOperation} product(s) are missing an Operation.` : "Add at least one product (Common Name + Operation).");
+        }
+
+        const cfg = readConfig();
+        const dateHeaders = generateDateHeaders(cfg, state.sda.headers);
+        if (cfg.mode === "weekly" && cfg.wExtendMonthly) {
+            for (const header of dateHeaders) {
+                if (/^WW/.test(header)) {
+                    if (!state.sda.headers.some(column => matchesSDAWeek(column, header, state.sda.headers))) {
+                        throw new Error(`SDA has no weekly column for ${header}. Choose an earlier SDA ending week or a later starting week.`);
+                    }
+                } else if (!shouldUseCapResetForPeriod(header, state.sda, state.cap, cfg.mode)) {
+                    throw new Error(`Cap Reset has no monthly data for ${header}. Load a Cap Reset file covering this month.`);
+                }
+            }
+        }
+        const borrowedFrom = new Set();
+        const displayHeaders = dateHeaders.map(header => getDisplayHeader(header, cfg.mode));
+        const meta = readMcrMetadata();
+        const excludedItemId = $("appendToMcr").value;
+        state.resourceRuns = [];
+        for (const resource of selectedResources) {
+            const products = inputProducts.map(input => ({
+                commonName: input.commonName, resource, operation: input.operation, factory: input.factory, euphByQuarter: {}
+            }));
+            const periodQuarters = {};
+            for (const header of dateHeaders) {
+                periodQuarters[header] = getEUPHQuarterForPeriod(header, cfg.mode, state.sda.headers, state.cap.headers);
+            }
+            const quarters = [...new Set(dateHeaders.map(header => periodQuarters[header]))];
+            for (const quarter of quarters) {
+                const extracted = extractEUPHFromSource(state.euph, products, quarter);
+                for (const product of products) product.euphByQuarter[quarter] = extracted[euphKey(product)];
+            }
+            products.forEach((product, index) => {
+                const values = quarters.map(quarter => product.euphByQuarter[quarter])
+                    .filter(value => value && (value.initialEUPH > 0 || value.finalEUPH > 0));
+                const sources = uniqueSorted(values.map(value => value.sourceResource));
+                const others = uniqueSorted(values.flatMap(value => value.otherResources || []));
+                inputProducts[index].extractionStatuses.push(!values.length ? `${resource}: manual EUPH`
+                    : sources.length ? `${resource}: EUPH from ${sources.join(", ")}` : `${resource}: EUPH extracted`);
+                if (others.length) inputProducts[index].statusCell.title = `Also found under: ${others.join(", ")}`;
+                sources.forEach(source => borrowedFrom.add(source));
+            });
+
+            const sdaResults = processSDAData(state.sda, state.cap, dateHeaders, products, cfg.mode, cfg.conversionGroup, cfg.flowTypes);
+            applyPriorBaseline(sdaResults, products, dateHeaders, displayHeaders, meta, excludedItemId);
+            const { euphRows, euphMap } = buildEuphRows(products, quarters);
+            const run = {
+                cfg, products, dateHeaders, periodQuarters, quarters, sdaResults, euphRows, euphMap,
+                displayHeaders,
+                sources: dateHeaders.map(header => getPeriodSourceLabel(header, cfg.mode, state.sda, state.cap))
+            };
+            state.resourceRuns.push({ resource, run, snapshot: currentRunSnapshot(run) });
+        }
+        for (const input of inputProducts) {
+            input.statusCell.textContent = input.extractionStatuses.join("; ");
+            input.statusCell.classList.add(input.extractionStatuses.some(status => status.includes("manual")) ? "manual" : "ok");
+        }
+        state.run = state.resourceRuns[0].run;
+        renderRunResourceOptions();
+        renderEuphTable();
+        renderAnalysis();
+        $("resultsCard").hidden = false;
+        $("saveMcrBtn").disabled = false;
+        const runSnapshots = state.resourceRuns.map(resourceRun => resourceRun.snapshot);
+        displayCompounding(runSnapshots, meta, excludedItemId);
+        const deltaTotal = runSnapshots.flatMap(snapshot => snapshot.deltaFractional).reduce((sum, value) => sum + value, 0);
+        $("metaType").value = deltaTotal <= 0 ? "Improvement" : "Degradation";
+        const toolTrigger = runSnapshots.some(snapshot => snapshot.wifRounded.some((value, index) => value > snapshot.inventory[index]));
+        const operationTrigger = runSnapshots.some(snapshot => snapshot.operationPct.some(value => Math.abs(value) > 5));
+        $("metaImpactCriteria").value = toolTrigger ? "Tool (new)/collateral trigger"
+            : operationTrigger ? "Opr CC% > ±5%" : "Opr CC% < ±5% & No installed tool /collateral trigger";
+        $("metaApproveBy").value = toolTrigger || operationTrigger
+            ? "Platform GM & Joint xMT (AET/TET/OMT)"
+            : "IE MLG Chair & Module Manager (FYI to GM)";
+        status.textContent = `Analysis complete: ${inputProducts.length} product(s), ${selectedResources.length} Resource(s), ${dateHeaders.length} period(s).` +
+            (borrowedFrom.size ? ` EUPH was also taken from ${[...borrowedFrom].join(", ")}.` : "");
+        status.className = "ok";
+    } catch (error) {
+        status.textContent = `Error: ${error.message}`;
+        status.className = "err";
+    }
+}
+
+// ---------- Results ----------
+const quarterLabel = q => `${q.substring(4)}'${q.substring(2, 4)}`;
+const hasEuph = v => v && (v.initialEUPH > 0 || v.finalEUPH > 0);
+
+function buildEuphRows(products, quarters) {
+    const euphRows = [];
+    const sameValues = (a, b) => a && b && a.initialEUPH > 0 && a.finalEUPH > 0 && b.initialEUPH > 0 && b.finalEUPH > 0 &&
+        a.initialEUPH === b.initialEUPH && a.finalEUPH === b.finalEUPH &&
+        a.initialVariable === b.initialVariable && a.changeVariable === b.changeVariable;
+
+    for (const product of products) {
+        if (!quarters.some(q => hasEuph(product.euphByQuarter[q]))) {
+            euphRows.push({ product, quarters: [...quarters], label: product.commonName, initial: "", final: "", initialVariable: "", changeVariable: "", manual: true });
+            continue;
+        }
+        for (let start = 0; start < quarters.length;) {
+            const values = product.euphByQuarter[quarters[start]];
+            let end = start;
+            while (end + 1 < quarters.length && sameValues(values, product.euphByQuarter[quarters[end + 1]])) end++;
+            const suffix = start === 0 ? "" :
+                end === quarters.length - 1 ? ` (${quarterLabel(quarters[start])} onwards)` :
+                    end === start ? ` (${quarterLabel(quarters[start])})` :
+                        ` (${quarterLabel(quarters[start])} to ${quarterLabel(quarters[end])})`;
+            euphRows.push({
+                product,
+                quarters: quarters.slice(start, end + 1),
+                label: product.commonName + suffix,
+                initial: values && values.initialEUPH > 0 ? values.initialEUPH : "",
+                final: values && values.finalEUPH > 0 ? values.finalEUPH : "",
+                initialVariable: values && values.initialVariable > 0 ? values.initialVariable : "",
+                changeVariable: values && values.changeVariable > 0 ? values.changeVariable : ""
+            });
+            start = end + 1;
+        }
+    }
+    return { euphRows, euphMap: buildEuphMap(euphRows) };
+}
+
+function buildEuphMap(euphRows) {
+    const euphMap = {};
+    euphRows.forEach((row, i) => row.quarters.forEach(q => { euphMap[`${productRowKey(row.product)}||${q}`] = i; }));
+    return euphMap;
+}
+
+function toggleEuphQuarters(row) {
+    const run = state.run;
+    const rows = run.euphRows;
+    const pick = r => ({ initial: r.initial, final: r.final, initialVariable: r.initialVariable, changeVariable: r.changeVariable });
+    if (!row.expanded) {
+        // Each quarter starts with the value already entered on the combined row.
+        const split = row.quarters.map(q => ({ ...row, ...pick(row), quarters: [q], label: `${row.product.commonName} (${quarterLabel(q)})`, expanded: true }));
+        rows.splice(rows.indexOf(row), 1, ...split);
+    } else {
+        const group = rows.filter(r => r.product === row.product && r.expanded);
+        const merged = { ...group[0], ...pick(group[0]), quarters: group.flatMap(r => r.quarters), label: row.product.commonName, expanded: false };
+        rows.splice(rows.indexOf(group[0]), group.length, merged);
+    }
+    run.euphMap = buildEuphMap(rows);
+    renderEuphTable();
+    renderAnalysis();
+}
+
+const euphDelta = row => num(row.initial) > 0 && num(row.final) > 0
+    ? excelRound((num(row.final) - num(row.initial)) / num(row.initial) * 100, 2) : "";
+
+const EUPH_HEADERS = ["Product", "Resource", "Operation", "POR EUPH (Initial)", "What-If EUPH (Final)", "Delta (%)", "Initial Variable (%)", "Change Variable (%)"];
+
+function renderEuphTable() {
+    const run = state.run;
+    const table = el("table", { class: "grid euph" }, el("tr", {}, EUPH_HEADERS.map(h => el("th", { text: h }))));
+    for (const row of run.euphRows) {
+        const deltaCell = el("td", { class: "delta", text: formatNumber(euphDelta(row), 2) });
+        const isFirstOfSplit = row.expanded && run.euphRows.find(r => r.product === row.product && r.expanded) === row;
+        const toggle = row.manual && !row.expanded && row.quarters.length > 1
+            ? el("button", { type: "button", class: "toggle", text: "+", title: "Enter different EUPH per quarter", onclick: () => toggleEuphQuarters(row) })
+            : isFirstOfSplit
+                ? el("button", { type: "button", class: "toggle", text: "−", title: "Use one EUPH for all quarters (keeps the first quarter's values)", onclick: () => toggleEuphQuarters(row) })
+                : null;
+        const input = field => el("td", {}, el("input", {
+            type: "number", step: "any", value: row[field],
+            oninput: event => {
+                row[field] = event.target.value === "" ? "" : Number(event.target.value);
+                deltaCell.textContent = formatNumber(euphDelta(row), 2);
+                if (field === "initial" || field === "final") renderAnalysis();
+            }
+        }));
+        table.append(el("tr", {},
+            el("td", { class: "euphDetail lbl" }, toggle, row.label),
+            el("td", { class: "euphDetail", text: row.product.resource }),
+            el("td", { class: "euphDetail", text: row.product.operation }),
+            input("initial"), input("final"), deltaCell, input("initialVariable"), input("changeVariable")));
+    }
+    $("euphOut").replaceChildren(table);
+}
+
+function computeAnalysis(run = state.run) {
+    const headers = run.dateHeaders, results = run.sdaResults;
+    const inventory = headers.map(h => num(results.inventory[h]));
+    const por = run.products.map(p => headers.map(h => results.porProducts[productRowKey(p)][h]));
+    const porTotal = headers.map(h => results.totalFractional[h]);
+    const porRounded = headers.map(h => results.totalRounded[h]);
+    const others = headers.map((_h, j) => porTotal[j] - por.reduce((sum, row) => sum + row[j], 0));
+    const whatIf = run.products.map((product, i) => headers.map((h, j) => {
+        const euphRow = run.euphRows[run.euphMap[`${productRowKey(product)}||${run.periodQuarters[h]}`]];
+        const initial = num(euphRow.initial), final = num(euphRow.final);
+        return por[i][j] !== 0 && initial > 0 && final > 0 ? por[i][j] * initial / final : por[i][j];
+    }));
+    const whatIfTotal = headers.map((_h, j) => whatIf.reduce((sum, row) => sum + row[j], 0) + others[j]);
+    const whatIfRounded = whatIfTotal.map(excelRoundUp);
+    const deltaFractional = headers.map((_h, j) => excelRound(whatIfTotal[j] - porTotal[j], 3));
+    const deltaRounded = headers.map((_h, j) => excelRound(whatIfRounded[j] - inventory[j], 0));
+    const operationPct = headers.map((_h, j) => excelRound(inventory[j] !== 0 ? (whatIfTotal[j] - porTotal[j]) / inventory[j] * 100 : 0, 1));
+    const toolExcess = headers.map((_h, j) => inventory[j] !== 0 ? excelRound((inventory[j] - whatIfTotal[j]) / inventory[j] * 100, 0) : 0);
+    const shortage = headers.map((_h, j) => inventory[j] - whatIfTotal[j]);
+    const detail = p => [p.commonName, p.resource, p.operation, p.factory];
+
+    const sdaSpec = [
+        { header: ["Product", "Resource", "Operation", "Factory", ...run.displayHeaders] },
+        { sources: true },
+        { label: "📦 Inventory", values: inventory, fmt: null, cls: "inv" },
+        { section: "📋 POR Requirement", cls: "secBlue" },
+        ...run.products.map((p, i) => ({ label: detail(p), values: por[i], fmt: 3, cls: i % 2 ? "blue2" : "blue1" })),
+        { label: "🔧 Others", values: others, fmt: 2, cls: "oth" },
+        { label: "📊 Total (Fractional)", values: porTotal, fmt: 2, cls: "tot" },
+        { label: "📈 Total Requirement (rounded)", values: porRounded, fmt: null, cls: "totR" },
+        { blank: true },
+        { section: "🔮 What-If Requirement", cls: "secGreen" },
+        ...run.products.map((p, i) => ({ label: detail(p), values: whatIf[i], fmt: 2, cls: i % 2 ? "green2" : "green1" })),
+        { label: "🔧 Others", values: others, fmt: 2, cls: "oth" },
+        { label: "📊 Total (Fractional)", values: whatIfTotal, fmt: 2, cls: "tot" },
+        { label: "📈 Total Requirement (rounded)", values: whatIfRounded, fmt: null, cls: "totR" },
+        { blank: true },
+        { section: "📊 Delta (Summarized to IMT)", cls: "secRed" },
+        { label: "📉 Delta {Fractional: What-if (-) POR}", values: deltaFractional, fmt: 3, cls: "delta" },
+        { label: "📊 Delta {(What-if-rounded)-Inventory}", values: deltaRounded, fmt: 0, cls: "delta" },
+        { label: "📈 Operation%", values: operationPct, fmt: 1, cls: "delta" },
+        { label: "🔧 Tool excess", values: toolExcess, fmt: 0, cls: "delta" }
+    ];
+    const summary = [
+        ["Inventory", inventory],
+        ["POR Requirement", porTotal],
+        ["WIF Requirement", whatIfTotal],
+        ["Tool Shortage (Inventory - WIF Requirement)", shortage]
+    ];
+    const resourceNames = [...new Set(run.products.map(p => p.resource))].join(", ");
+    return { sdaSpec, summary, resourceNames, deltaRounded };
+}
+
+function shortageTrigger(deltaRounded, index) {
+    return Number.isFinite(deltaRounded?.[index]) && deltaRounded[index] > 0;
+}
+
+function shortageCellClass(deltaRounded, index, isDelta = false) {
+    return shortageTrigger(deltaRounded, index) ? ` shortage-col${isDelta ? " shortage-trigger-cell" : ""}` : "";
+}
+
+function groupSources(sources) {
+    const groups = [];
+    for (const source of sources) {
+        if (groups.length && groups[groups.length - 1].source === source) groups[groups.length - 1].count++;
+        else groups.push({ source, count: 1 });
+    }
+    return groups;
+}
+
+function renderAnalysis() {
+    const run = state.run;
+    const analysis = computeAnalysis();
+    const width = 4 + run.dateHeaders.length;
+    const sdaTable = el("table", { class: "grid" });
+    for (const spec of analysis.sdaSpec) {
+        if (spec.header) {
+            sdaTable.append(el("tr", {}, spec.header.map((header, index) => el("th", {
+                text: header, class: index >= 4 && shortageTrigger(analysis.deltaRounded, index - 4) ? "shortage-trigger" : ""
+            }))));
+        } else if (spec.sources) {
+            sdaTable.append(el("tr", {}, el("td", { colspan: 4, class: "blankCell" }),
+                groupSources(run.sources).map(g => el("td", { colspan: g.count, class: g.source.includes("Cap Reset") ? "srcCap" : "srcSda", text: g.source }))));
+        } else if (spec.section) {
+            sdaTable.append(el("tr", {}, el("td", { colspan: width, class: `section ${spec.cls}`, text: spec.section })));
+        } else if (spec.blank) {
+            sdaTable.append(el("tr", { class: "blankRow" }, el("td", { colspan: width })));
+        } else {
+            const labelCells = Array.isArray(spec.label)
+                ? spec.label.map(text => el("td", { class: "lbl", text }))
+                : [el("td", { colspan: 4, class: "lbl", text: spec.label })];
+            sdaTable.append(el("tr", { class: spec.cls }, labelCells, spec.values.map((value, index) => el("td", {
+                class: `num${shortageCellClass(analysis.deltaRounded, index, spec.cls === "delta")}`,
+                text: spec.cls === "inv" ? formatInventory(value) : formatNumber(value, spec.fmt)
+            }))));
+        }
+    }
+    $("sdaOut").replaceChildren(sdaTable);
+
+    const summaryTable = el("table", { class: "grid summary" },
+        el("tr", {}, el("td", { class: "blankCell" }), groupSources(run.sources).map(g => el("td", { colspan: g.count, class: "band", text: g.source }))),
+        el("tr", {}, el("td", { class: "sumL lbl", text: analysis.resourceNames }), run.displayHeaders.map(h => el("th", { class: "sumH", text: h }))));
+    analysis.summary.forEach(([label, values], index) => {
+        const isShortage = index === analysis.summary.length - 1;
+        summaryTable.append(el("tr", {}, el("td", { class: "sumL", text: label }), values.map(v => el("td", {
+            class: `val${isShortage ? (v > 0 ? " pos" : v < 0 ? " neg" : "") : ""}`,
+            text: index === 0 ? formatInventory(v) : formatNumber(v, 2)
+        }))));
+    });
+    $("summaryOut").replaceChildren(summaryTable);
+}
+
+// ---------- Export ----------
+function exportResults() {
+    const run = state.run;
+    if (!run) return;
+    const analysis = computeAnalysis();
+    const aoa = [], formats = [];
+    const push = (row, fmt, firstValueColumn) => {
+        if (fmt !== undefined && fmt !== null) formats.push({ r: aoa.length, c: firstValueColumn, fmt });
+        aoa.push(row);
+    };
+    push(["📊 Analysis Results"]);
+    push([]);
+    push(["📝 EUPH Input & Delta Calculation"]);
+    push(EUPH_HEADERS);
+    for (const row of run.euphRows) {
+        push([row.label, row.product.resource, row.product.operation, row.initial, row.final, euphDelta(row), row.initialVariable, row.changeVariable]);
+    }
+    push([]);
+    push([]);
+    push(["📊 SDA Analysis"]);
+    for (const spec of analysis.sdaSpec) {
+        if (spec.header) push(spec.header);
+        else if (spec.sources) push(["", "", "", "", ...run.sources]);
+        else if (spec.section) push([spec.section]);
+        else if (spec.blank) push([]);
+        else push([...(Array.isArray(spec.label) ? spec.label : [spec.label, "", "", ""]), ...spec.values], spec.fmt, 4);
+    }
+    push([]);
+    push([]);
+    push(["", ...run.sources]);
+    push([analysis.resourceNames, ...run.displayHeaders]);
+    for (const [label, values] of analysis.summary) push([label, ...values], 2, 1);
+
+    const sheet = XLSX.utils.aoa_to_sheet(aoa);
+    const numberFormats = { 0: "0", 1: "0.0", 2: "0.00", 3: "0.000" };
+    for (const f of formats) {
+        for (let c = f.c; c < aoa[f.r].length; c++) {
+            const cell = sheet[XLSX.utils.encode_cell({ r: f.r, c })];
+            if (cell && cell.t === "n") cell.z = numberFormats[f.fmt];
+        }
+    }
+    sheet["!cols"] = [{ wch: 45 }, { wch: 18 }, { wch: 22 }, { wch: 10 }, ...run.dateHeaders.map(() => ({ wch: 14 }))];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, "Results");
+    XLSX.writeFile(workbook, "WIF_Results.xlsx");
+}
+
+function downloadUpdatedMCS() {
+    if (!state.mcsUpdated) return;
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(state.mcsUpdated), "MCS_file");
+    XLSX.writeFile(workbook, "MCS_file_updated.xlsx");
+}
+
+// ---------- UI setup ----------
+function addProductRow(commonName = "", operation = "") {
+    const tr = el("tr", {},
+        el("td", {}, el("input", { class: "cn", list: "dlCommon", value: commonName, placeholder: "Type or pick" })),
+        el("td", {}, el("input", { class: "op", list: "dlOperation", value: operation, placeholder: "Type or pick" })),
+        el("td", { class: "rowStatus" }),
+        el("td", {}, el("button", { type: "button", class: "small", text: "✕", title: "Remove row", onclick: () => tr.remove() })));
+    $("productBody").append(tr);
+}
+
+function parseProductPaste(text) {
+    const raw = String(text || "").replace(/\r/g, "");
+    const lines = raw.split("\n").map(line => line.trim()).filter(Boolean);
+    if (!lines.length) return [];
+
+    const pairs = [];
+    for (const line of lines) {
+        let cells = line.split(/\t|\s*\|\s*|\s*;\s*|\s*,\s*/);
+        if (cells.length === 1) {
+            const fallback = line.match(/^(.+?)\s{2,}(.+)$/) || line.match(/^([^\s]+)\s+([^\s]+)$/);
+            if (fallback) cells = [fallback[1], fallback[2]];
+        }
+        const first = (cells[0] || "").trim().replace(/^['\"]|['\"]$/g, "");
+        const second = (cells[1] || "").trim().replace(/^['\"]|['\"]$/g, "");
+        if (first && second) pairs.push({ commonName: first, operation: second });
+    }
+    return pairs;
+}
+
+function applyBulkProductPaste() {
+    const text = $("bulkProductPaste").value;
+    const rows = parseProductPaste(text);
+    if (!rows.length) {
+        $("runStatus").textContent = "No valid product rows found in the pasted text.";
+        $("runStatus").className = "warn";
+        return;
+    }
+
+    $("productBody").replaceChildren();
+    rows.forEach(({ commonName, operation }) => addProductRow(commonName, operation));
+    addProductRow();
+    $("bulkProductPaste").value = "";
+    $("runStatus").textContent = `${rows.length} product row${rows.length === 1 ? "" : "s"} added from paste.`;
+    $("runStatus").className = "ok";
+}
+
+function updatePeriodVisibility() {
+    const mode = $("period").value;
+    $("cfgMonthly").hidden = !mode.startsWith("monthly");
+    $("cfgWeekly").hidden = mode !== "weekly";
+    $("cfgQuarterly").hidden = !mode.startsWith("quarterly");
+}
+
+const LOG_HEADERS = ["MCR#", "L2 Resource", "Impacted Product", "Project Type", "Description of MCR & Driver of Change",
+    "Impacted Sites", "Type of MCR", "Impact / Gain", "Impact Criteria", "Owner", "Remark", "Last Updated"];
+const TRACKER_STATUSES = ["Draft", "Pending Review", "Approved", "Rejected", "On hold", "Dropped"];
+let trackerItems = [];
+let dbPromise;
+let currentSortColumn = "MCR#";
+let currentSortDirection = "asc";
+
+function openTrackerDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open("MCRPortal", 1);
+        request.onupgradeneeded = () => {
+            if (!request.result.objectStoreNames.contains("items")) request.result.createObjectStore("items", { keyPath: "itemId" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open browser storage."));
+    });
+    return dbPromise;
+}
+
+async function storeItem(item) {
+    const db = await openTrackerDb();
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction("items", "readwrite");
+        transaction.objectStore("items").put(item);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error || new Error("Could not save MCR item."));
+    });
+}
+
+async function loadTrackerItems() {
+    const db = await openTrackerDb();
+    return new Promise((resolve, reject) => {
+        const transaction = db.transaction("items", "readwrite");
+        const store = transaction.objectStore("items");
+        const request = store.getAll();
+        let items = [];
+        request.onsuccess = () => {
+            items = request.result;
+            const cycles = [...new Set(items.map(item => str(item.meta?.cycle).trim()).filter(Boolean))];
+            const changes = cycles.flatMap(cycle => reindexMcrNumbers(items, cycle, undefined, "MCR number normalized"));
+            const replacements = new Map(changes.map(item => [item.itemId, item]));
+            items = items.map(item => replacements.get(item.itemId) || item);
+            changes.forEach(item => store.put(item));
+        };
+        transaction.oncomplete = () => resolve(items.sort((first, second) => str(second.updatedAt).localeCompare(str(first.updatedAt))));
+        transaction.onerror = transaction.onabort = () => reject(transaction.error || new Error("Could not load tracker items."));
+    });
+}
+
+function readMcrMetadata() {
+    return {
+        cycle: $("metaCycle").value.trim(), profile: $("templateProfile").value,
+        moduleMlg: $("metaModule").value.trim(), projectType: $("metaProjectType").value,
+        site: $("metaSite").value, spec: $("metaSpec").value.trim(), submissionCriteria: $("metaSubmission").value,
+        typeOfMcr: $("metaType").value, impactCriteria: $("metaImpactCriteria").value,
+        mwg: $("metaMwg").value, ieMlg: $("metaIeMlg").value, mcrTypes: $("metaMcrTypes").value,
+        approveBy: $("metaApproveBy").value.trim(), owner: $("metaOwner").value.trim(),
+        actionPlan: $("metaActionPlan").value.trim(), driver: $("metaDriver").value.trim(),
+        description: $("metaDescription").value.trim(), remark: $("metaRemark").value.trim()
+    };
+}
+
+function currentRunSnapshot(run = state.run) {
+    if (!run) throw new Error("Run the WIF analysis before saving an MCR item.");
+    const analysis = computeAnalysis(run);
+    const headers = run.dateHeaders;
+    const inventory = headers.map(header => num(run.sdaResults.inventory[header]));
+    const porTotal = headers.map(header => num(run.sdaResults.totalFractional[header]));
+    const porProducts = run.products.map(product => headers.map(header => num(run.sdaResults.porProducts[productRowKey(product)][header])));
+    const others = headers.map((_header, index) => porTotal[index] - porProducts.reduce((sum, values) => sum + values[index], 0));
+    const wifProducts = run.products.map((product, productIndex) => headers.map((header, periodIndex) => {
+        const euphIndex = run.euphMap[`${productRowKey(product)}||${run.periodQuarters[header]}`];
+        const euphRow = run.euphRows[euphIndex];
+        const initial = num(euphRow && euphRow.initial), final = num(euphRow && euphRow.final);
+        const por = porProducts[productIndex][periodIndex];
+        return por !== 0 && initial > 0 && final > 0 ? por * initial / final : por;
+    }));
+    const wifTotal = headers.map((_header, index) => wifProducts.reduce((sum, values) => sum + values[index], 0) + others[index]);
+    const wifRounded = wifTotal.map(excelRoundUp);
+    const deltaFractional = headers.map((_header, index) => excelRound(wifTotal[index] - porTotal[index], 3));
+    const deltaRounded = headers.map((_header, index) => excelRound(wifRounded[index] - inventory[index], 0));
+    const operationPct = headers.map((_header, index) => excelRound(inventory[index] ? (wifTotal[index] - porTotal[index]) / inventory[index] * 100 : 0, 1));
+    const toolExcess = headers.map((_header, index) => excelRound(inventory[index] ? (inventory[index] - wifTotal[index]) / inventory[index] * 100 : 0, 0));
+    return {
+        mode: run.cfg.mode, periods: run.displayHeaders, rawPeriods: headers,
+        periodSources: run.displayHeaders.map((period, index) => periodSourceTag(run.sources[index], period)),
+        sources: run.sources, euphQuarters: headers.map(header => run.periodQuarters[header]),
+        resourceNames: analysis.resourceNames, inventory, porProducts, porTotal,
+        porRounded: headers.map(header => run.sdaResults.totalRounded[header]),
+        others, wifProducts, wifTotal, wifRounded, deltaFractional, deltaRounded,
+        operationPct, toolExcess,
+        toolShortage: headers.map((_header, index) => inventory[index] - wifTotal[index]),
+        euphRows: run.euphRows.map(row => ({
+            commonName: row.product.commonName, resource: row.product.resource,
+            operation: row.product.operation, factory: row.product.factory, label: row.label,
+            quarters: [...row.quarters], initial: row.initial === "" ? "" : num(row.initial),
+            final: row.final === "" ? "" : num(row.final), delta: euphDelta(row),
+            initialVariable: row.initialVariable === "" ? "" : num(row.initialVariable),
+            changeVariable: row.changeVariable === "" ? "" : num(row.changeVariable)
+        })),
+        products: run.products.map((product, index) => ({
+            commonName: product.commonName, operation: product.operation, resource: product.resource, factory: product.factory,
+            por: porProducts[index], wif: wifProducts[index]
+        }))
+    };
+}
+
+function safeCell(value) { return cleanPortalLabel(value); }
+
+function periodSourceTag(source, period = "") {
+    const label = str(source).trim().toLowerCase();
+    if (label.includes("cap reset") || label === "cr") return "Cap Reset";
+    if (label.includes("sda")) return "SDA";
+    return String(period).trim().toUpperCase().startsWith("WW") ? "SDA" : "Cap Reset";
+}
+
+function snapshotPeriodSources(snapshot, periods = snapshot.periods || []) {
+    return periods.map((period, index) => periodSourceTag(
+        snapshot.periodSources?.[index] || snapshot.sources?.[index], period));
+}
+
+function createSourceSuperHeader(snapshot, leadingColspan = 3, periods = snapshot.periods || []) {
+    const sourceGroups = groupSources(snapshotPeriodSources(snapshot, periods));
+    return el("tr", { class: "super-header" },
+        el("th", { colspan: leadingColspan, class: "source-empty", "aria-hidden": "true", text: "" }),
+        sourceGroups.map((group, index) => el("th", {
+            colspan: group.count,
+            class: group.source === "SDA" ? "source-sda" : "source-cr",
+            text: group.source === "SDA" ? "SDA (CC)" : "Cap Reset (EC)"
+        })));
+}
+
+function createPeriodHeader(period, deltaRounded, index) {
+    const triggerClass = shortageTrigger(deltaRounded, index) ? " shortage-trigger" : "";
+    return el("th", { class: triggerClass.trim(), text: period });
+}
+
+function highlightDescriptionPercentages(text) {
+    if (!text) return "";
+    const escapedText = safeCell(text).replace(/[&<>"']/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+    })[character]);
+    return escapedText
+        .replace(/\(\+(\d+(?:\.\d+)?%)\)/g, '<span class="pct-positive">(+$1)</span>')
+        .replace(/\((-\d+(?:\.\d+)?%)\)/g, '<span class="pct-negative">($1)</span>');
+}
+
+function nextMcrNumber(cycle) {
+    const existing = trackerItems.filter(item => item.meta.cycle === cycle).map(item => Number(item.mcrNumber)).filter(Number.isFinite);
+    return String(Math.max(0, ...existing) + 1);
+}
+
+function currentMcrCycle(date = new Date()) {
+    const quarter = Math.floor(date.getMonth() / 3) + 1;
+    return `Q${quarter}'${String(date.getFullYear()).slice(-2)}`;
+}
+
+function getSiteRuns(item) {
+    return item.siteRuns && item.siteRuns.length
+        ? item.siteRuns
+        : [{ site: item.meta?.site, resource: item.resource, snapshot: item.snapshot, sourceFiles: item.sourceFiles }];
+}
+
+function renderAppendTargets() {
+    const select = $("appendToMcr");
+    const previous = select.value;
+    const eligible = trackerItems.filter(item => item.meta.cycle === $("metaCycle").value.trim() &&
+        item.meta.profile === $("templateProfile").value && !["Approved", "Rejected", "Dropped"].includes(item.status));
+    select.replaceChildren(el("option", { value: "", text: "New MCR item" }), ...eligible.map(item =>
+        el("option", { value: item.itemId, text: `MCR #${item.mcrNumber} · ${item.meta.moduleMlg} · ${getSiteRuns(item).map(run => `${run.site}/${run.resource}`).join(" · ")}` })));
+    if (eligible.some(item => item.itemId === previous)) select.value = previous;
+}
+
+function findCompoundingItems(snapshot, meta, excludeItemId = "") {
+    const overlaps = [];
+    for (const item of trackerItems) {
+        if (item.itemId === excludeItemId || item.meta.cycle !== meta.cycle || ["Rejected", "Dropped"].includes(item.status)) continue;
+        for (const siteRun of getSiteRuns(item)) {
+            if (siteRun.site !== meta.site || siteRun.resource !== snapshot.resourceNames) continue;
+            const shared = snapshot.periods.filter(period => siteRun.snapshot.periods.includes(period));
+            if (!shared.length) continue;
+            const deltas = shared.map(period => {
+                const oldIndex = siteRun.snapshot.periods.indexOf(period);
+                const newIndex = snapshot.periods.indexOf(period);
+                return { period, previous: siteRun.snapshot.deltaFractional[oldIndex], current: snapshot.deltaFractional[newIndex] };
+            });
+            overlaps.push({ item, siteRun, deltas });
+        }
+    }
+    return overlaps;
+}
+
+function displayCompounding(snapshot, meta, excludeItemId = "") {
+    const snapshots = Array.isArray(snapshot) ? snapshot : [snapshot];
+    const matches = snapshots.flatMap(resourceSnapshot => findCompoundingItems(resourceSnapshot, meta, excludeItemId));
+    const container = $("compoundingPreview");
+    if (!matches.length) { container.hidden = true; container.replaceChildren(); return; }
+    const detail = matches.map(({ item, siteRun, deltas }) => `${item.mcrNumber}/${siteRun.site}/${siteRun.resource} (${item.meta.moduleMlg || "Module MLG"}: ${deltas.map(row => `${row.period} ${formatNumber(row.previous, 3)}`).join(", ")})`).join("; ");
+    container.hidden = false;
+    container.className = "compounding";
+    container.textContent = `Compounding review: ${matches.length} existing site/resource run(s) overlap this MCR. Existing fractional deltas: ${detail}. Prior WIF deltas are applied to matching periods and products in each Resource's POR baseline; verify the source baselines are comparable.`;
+}
+
+function renderRunResourceOptions() {
+    const select = $("runResourceView");
+    select.replaceChildren(...state.resourceRuns.map((resourceRun, index) =>
+        el("option", { value: index, text: resourceRun.resource })));
+    select.disabled = state.resourceRuns.length < 2;
+    select.value = "0";
+}
+
+function selectRunResource(index) {
+    const selected = state.resourceRuns[Number(index)];
+    if (!selected) return;
+    state.run = selected.run;
+    renderEuphTable();
+    renderAnalysis();
+}
+
+function buildMcrDescription(meta, siteRuns) {
+    return cleanPortalLabel(meta.description);
+}
+
+function impactGainText(siteRuns, typeOfMcr) {
+    let low = Infinity, high = 0;
+    for (const siteRun of siteRuns || []) {
+        const deltas = siteRun?.snapshot?.deltaFractional;
+        if (!Array.isArray(deltas)) continue;
+        for (const delta of deltas) {
+            if (!Number.isFinite(delta)) continue;
+            const magnitude = Math.abs(delta);
+            low = Math.min(low, magnitude);
+            high = Math.max(high, magnitude);
+        }
+    }
+    if (!Number.isFinite(low)) return "0.000 tools";
+    const sign = mcrTypeCellClass(typeOfMcr) === "mcr-degradation" ? -1 : 1;
+    const first = formatNumber(sign * low, 3), last = formatNumber(sign * high, 3);
+    return low === high ? `${first} tools` : `${first} - ${last} tools`;
+}
+
+async function saveCurrentMcr() {
+    const message = $("portalSaveStatus");
+    try {
+        const meta = readMcrMetadata();
+        if (!state.resourceRuns.length) throw new Error("Run the WIF analysis before saving an MCR item.");
+        if (!meta.cycle) throw new Error("Enter a cycle before saving.");
+        if (!meta.moduleMlg) throw new Error("Enter Module MLG before saving.");
+        const fileRef = file => file ? { name: file.name, size: file.size, lastModified: new Date(file.lastModified).toISOString() } : null;
+        const newSiteRuns = state.resourceRuns.map(resourceRun => ({
+            site: meta.site, resource: resourceRun.resource, snapshot: currentRunSnapshot(resourceRun.run),
+            sourceFiles: {
+                sda: fileRef($("fileSda").files[0]), capReset: fileRef($("fileCap").files[0]),
+                impactAnalysis: euphFiles.map(entry => fileRef(entry.file)), mcs: fileRef($("fileMcs").files[0])
+            }
+        }));
+        const targetId = $("appendToMcr").value;
+        if (targetId) {
+            const existing = trackerItems.find(entry => entry.itemId === targetId);
+            if (!existing) throw new Error("The selected MCR item is no longer available. Refresh the tracker and try again.");
+            if (existing.meta.cycle !== meta.cycle || existing.meta.profile !== meta.profile ||
+                existing.meta.moduleMlg !== meta.moduleMlg || existing.meta.projectType !== meta.projectType) {
+                throw new Error("Cycle, template profile, Module MLG and Project Type must match the MCR item.");
+            }
+            const siteRuns = getSiteRuns(existing);
+            const duplicate = newSiteRuns.find(newRun => siteRuns.some(run => run.site === newRun.site && run.resource === newRun.resource));
+            if (duplicate) throw new Error(`MCR #${existing.mcrNumber} already has a ${duplicate.site} / ${duplicate.resource} table.`);
+            existing.siteRuns = [...siteRuns, ...newSiteRuns];
+            existing.resource = [...new Set(existing.siteRuns.map(run => run.resource))].join(", ");
+            existing.updatedAt = new Date().toISOString();
+            existing.audit.push({ at: existing.updatedAt, actor: meta.owner || "local user",
+                action: `Added ${newSiteRuns.length} WIF Resource table(s) for ${meta.site}`, status: existing.status });
+            await storeItem(existing);
+            renderTracker();
+            message.textContent = `Added ${newSiteRuns.length} Resource table(s) for ${meta.site} to MCR #${existing.mcrNumber}.`;
+            showPortalView("trackerView");
+            return;
+        }
+        const snapshot = newSiteRuns[0].snapshot;
+        const item = {
+            itemId: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            mcrNumber: nextMcrNumber(meta.cycle),
+            meta, status: "Pending Review", resource: [...new Set(newSiteRuns.map(run => run.resource))].join(", "),
+            snapshot, siteRuns: newSiteRuns, sourceFiles: newSiteRuns[0].sourceFiles,
+            createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+            audit: [{ at: new Date().toISOString(), actor: meta.owner || "local user", action: "Created from WIF run", status: "Pending Review" }]
+        };
+        await storeItem(item);
+        trackerItems.unshift(item);
+        renderTracker();
+        message.textContent = `Saved MCR #${item.mcrNumber} to this browser.`;
+        showPortalView("trackerView");
+    } catch (error) {
+        message.textContent = error.message;
+    }
+}
+
+function itemLogFields(item) {
+    const meta = item.meta || {};
+    const siteRuns = getSiteRuns(item);
+    const resources = [...new Set(siteRuns.map(siteRun => siteRun.resource))];
+    const sites = [...new Set(siteRuns.map(siteRun => siteRun.site))];
+    const products = [...new Set(siteRuns.flatMap(siteRun => {
+        const values = Array.isArray(siteRun.impactedProducts) && siteRun.impactedProducts.length
+            ? siteRun.impactedProducts
+            : (Array.isArray(siteRun.snapshot?.products) ? siteRun.snapshot.products.map(product =>
+                product?.commonName || product?.prodgroup3 || product?.product) : []);
+        return values.filter(value => typeof value === "string").map(value => value.trim()).filter(Boolean);
+    }))];
+    return [item.mcrNumber, resources.join(", "), products.join(", ") || "-", meta.projectType,
+        buildMcrDescription(meta, siteRuns), sites.join("/"), meta.typeOfMcr,
+        impactGainText(siteRuns, meta.typeOfMcr), meta.impactCriteria, meta.owner, cleanPortalLabel(meta.remark), item.updatedAt];
+}
+
+function trackerTableHeaders(profile) {
+    $("trackerHead").replaceChildren(el("tr", {}, LOG_HEADERS.map(header => {
+        const active = currentSortColumn === header;
+        const direction = active && currentSortDirection === "asc" ? "descending" : "ascending";
+        return el("th", { scope: "col", class: active ? "sort-active" : "",
+            "aria-sort": active ? (currentSortDirection === "asc" ? "ascending" : "descending") : undefined },
+            el("button", { type: "button", class: "sort-header", title: `Sort ${header} ${direction}`,
+                onclick: () => handleColumnHeaderClick(header) }, header,
+                el("span", { class: "sort-indicator", "aria-hidden": "true",
+                    text: active ? (currentSortDirection === "asc" ? "▲" : "▼") : "↕" })));
+    })));
+}
+
+function handleColumnHeaderClick(header) {
+    currentSortDirection = currentSortColumn === header && currentSortDirection === "asc" ? "desc" : "asc";
+    currentSortColumn = header;
+    renderTracker();
+}
+
+function extractSortValue(item, header) {
+    if (header === "MCR#") {
+        const number = Number(item.mcrNumber);
+        return Number.isFinite(number) ? number : 0;
+    }
+    if (header === "Last Updated") return Date.parse(item.updatedAt) || 0;
+    if (header === "Impact / Gain") {
+        const deltas = getSiteRuns(item).flatMap(run => run.snapshot?.deltaFractional || []).filter(Number.isFinite);
+        const peak = deltas.length ? Math.max(...deltas.map(Math.abs)) : 0;
+        return mcrTypeCellClass(item.meta?.typeOfMcr) === "mcr-degradation" ? -peak : peak;
+    }
+    return str(itemLogFields(item)[LOG_HEADERS.indexOf(header)]);
+}
+
+function compareTrackerItems(first, second, header, direction) {
+    const firstValue = extractSortValue(first, header), secondValue = extractSortValue(second, header);
+    const comparison = typeof firstValue === "number" && typeof secondValue === "number"
+        ? firstValue - secondValue
+        : str(firstValue).localeCompare(str(secondValue), undefined, { numeric: true, sensitivity: "base" });
+    return direction === "asc" ? comparison : -comparison;
+}
+
+function mcrTypeCellClass(value) {
+    const label = str(value).trim();
+    if (/\bdegradation\b/i.test(label)) return "mcr-degradation";
+    if (/\bimprovement\b/i.test(label)) return "mcr-improvement";
+    return "";
+}
+
+function renderTracker() {
+    const filter = ($("trackerSearch")?.value || "").trim().toUpperCase();
+    const statusFilter = $("trackerStatusFilter")?.value || "";
+    const profile = $("templateProfile")?.value || "eol-fol";
+    trackerTableHeaders(profile);
+    renderAppendTargets();
+    const rows = trackerItems.filter(item => {
+        const siteRuns = getSiteRuns(item);
+        const values = [item.mcrNumber, item.meta.moduleMlg, item.resource, item.meta.projectType,
+            item.meta.owner, item.meta.cycle, ...siteRuns.map(run => run.site),
+            itemLogFields(item)[2]];
+        return (!filter || values.join(" ").toUpperCase().includes(filter)) && (!statusFilter || item.status === statusFilter);
+    });
+    rows.sort((first, second) => compareTrackerItems(first, second, currentSortColumn, currentSortDirection));
+    $("trackerCount").textContent = String(trackerItems.length);
+    $("trackerEmpty").hidden = rows.length > 0;
+    const bodyRows = rows.map(item => {
+        const cells = itemLogFields(item);
+        const row = el("tr", {});
+        row.append(mcrWifLinkCell(item));
+        cells.slice(1).forEach((value, index) => {
+            const headerName = LOG_HEADERS[index + 1];
+            const cell = el("td", { class: headerName === "Type of MCR" ? mcrTypeCellClass(value)
+                : headerName === "Description of MCR & Driver of Change" ? "mcr-description"
+                : headerName === "Remark" ? "mcr-remark" : "" });
+            if (headerName === "Description of MCR & Driver of Change") {
+                cell.innerHTML = highlightDescriptionPercentages(value);
+            } else {
+                cell.textContent = safeCell(value);
+            }
+            row.append(cell);
+        });
+        return row;
+    });
+    $("trackerBody").replaceChildren(...bodyRows);
+    $("activeCycle").textContent = $("metaCycle").value.trim() || "Cycle not set";
+}
+
+function mcrWifLinkCell(item) {
+    return el("td", {},
+        el("span", { text: item.mcrNumber }),
+        el("a", {
+            href: "#", class: "wif-link", text: `🔗 View WIF #${item.mcrNumber} Table`,
+            title: `Open the saved WIF breakdown for MCR #${item.mcrNumber}`,
+            onclick: event => { event.preventDefault(); showWifDetail(item); }
+        }),
+        el("div", { class: "portal-actions" }, statusSelect(item),
+            el("button", { type: "button", class: "small", text: "×", title: "Delete MCR item",
+                "aria-label": `Delete MCR ${item.mcrNumber}`, onclick: () => deleteMcrItem(item) })));
+}
+
+function statusSelect(item) {
+    const select = el("select", { class: "tracker-status", "data-status": item.status,
+        "aria-label": `Status for MCR ${item.mcrNumber}` }, TRACKER_STATUSES.map(status => el("option", { value: status, text: status })));
+    select.value = item.status;
+    select.addEventListener("change", () => {
+        select.setAttribute("data-status", select.value);
+        updateItemStatus(item, select.value);
+    });
+    return select;
+}
+
+async function updateItemStatus(item, status) {
+    const oldStatus = item.status;
+    item.status = status;
+    item.updatedAt = new Date().toISOString();
+    item.audit.push({ at: item.updatedAt, actor: item.meta.owner || "local user", action: "Status changed", from: oldStatus, status });
+    await storeItem(item);
+    renderTracker();
+}
+
+function reindexMcrNumbers(items, cycle, timestamp = new Date().toISOString(), action = "MCR number changed after deletion") {
+    if (!cycle) return [];
+    const cycleItems = items.filter(item => str(item.meta?.cycle).trim() === cycle.trim());
+    cycleItems.sort((first, second) => {
+        const firstDate = Date.parse(first.createdAt), secondDate = Date.parse(second.createdAt);
+        const firstTime = Number.isFinite(firstDate) ? firstDate : Infinity;
+        const secondTime = Number.isFinite(secondDate) ? secondDate : Infinity;
+        return (firstTime - secondTime) || str(first.itemId).localeCompare(str(second.itemId));
+    });
+    return cycleItems.flatMap((item, index) => {
+        const number = String(index + 1);
+        if (str(item.mcrNumber) === number) return [];
+        return [{ ...item, mcrNumber: number, updatedAt: timestamp,
+            audit: [...(Array.isArray(item.audit) ? item.audit : []),
+                { at: timestamp, actor: "local user", action,
+                    from: item.mcrNumber, to: number, status: item.status }] }];
+    });
+}
+
+async function deleteMcrItem(item) {
+    if (!confirm(`Delete MCR #${item.mcrNumber} from this browser? Remaining items in ${item.meta?.cycle || "this cycle"} will be renumbered locally. Other browsers and previous exports will not change.`)) return;
+    try {
+        const db = await openTrackerDb();
+        trackerItems = await new Promise((resolve, reject) => {
+            const transaction = db.transaction("items", "readwrite");
+            const store = transaction.objectStore("items");
+            const request = store.getAll();
+            let remaining = [];
+            request.onsuccess = () => {
+                const deleted = request.result.find(entry => entry.itemId === item.itemId);
+                if (!deleted) { transaction.abort(); return; }
+                remaining = request.result.filter(entry => entry.itemId !== item.itemId);
+                const changes = reindexMcrNumbers(remaining, str(deleted.meta?.cycle).trim());
+                const replacements = new Map(changes.map(entry => [entry.itemId, entry]));
+                remaining = remaining.map(entry => replacements.get(entry.itemId) || entry);
+                store.delete(item.itemId);
+                changes.forEach(entry => store.put(entry));
+            };
+            transaction.oncomplete = () => resolve(remaining);
+            transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error("Could not delete or renumber MCR items."));
+        });
+        renderTracker();
+    } catch (error) {
+        alert(`Could not delete MCR #${item.mcrNumber}: ${error.message}`);
+    }
+}
+
+function showWifDetail(item) {
+    const siteContent = getSiteRuns(item).flatMap(siteRun => [
+        el("h3", { text: `${siteRun.site} · ${siteRun.resource}` }),
+        el("h4", { text: "Table 3A: Delta (Summarized to IMT)" }),
+        el("div", { class: "scroll" }, makeImtTable(siteRun.snapshot)),
+        el("h4", { text: "Table 3B: Final Summary WIF Table" }),
+        el("div", { class: "scroll" }, makeSummaryTable(siteRun.snapshot)),
+        el("details", { class: "wif-inputs" },
+            el("summary", { text: "EUPH inputs and baseline breakdown" }),
+            el("h4", { text: "EUPH Input & Delta Calculation" }),
+            el("div", { class: "scroll" }, makeEuphTable(siteRun.snapshot)),
+            el("h4", { text: "SDA Analysis" }),
+            el("div", { class: "scroll" }, makeSdaTable(siteRun.snapshot, false)))
+    ]);
+    const modal = el("dialog", { class: "wif-dialog" }, el("div", { class: "card-body" },
+        el("div", { class: "tracker-toolbar" }, el("h3", { text: `MCR #${item.mcrNumber} · ${item.meta.cycle}` }),
+            el("button", { type: "button", class: "quiet", text: "Close", onclick: event => event.currentTarget.closest("dialog").close() })),
+        cleanPortalLabel(item.meta.remark) ? el("p", { class: "portal-note", text: cleanPortalLabel(item.meta.remark) }) : null,
+        siteContent));
+    document.body.append(modal);
+    modal.addEventListener("close", () => modal.remove(), { once: true });
+    modal.showModal();
+}
+
+function makeEuphTable(snapshot) {
+    const table = el("table", { class: "grid euph" }, el("tr", {}, EUPH_HEADERS.map(header => el("th", { text: header }))));
+    for (const row of snapshot.euphRows || []) {
+        table.append(el("tr", {},
+            el("td", { class: "euphDetail lbl", text: row.label || row.commonName }),
+            el("td", { class: "euphDetail", text: row.resource }),
+            el("td", { class: "euphDetail", text: row.operation }),
+            el("td", { class: "euphDetail num", text: formatNumber(row.initial, null) }),
+            el("td", { class: "euphDetail num", text: formatNumber(row.final, null) }),
+            el("td", { class: "delta", text: formatNumber(row.delta, 2) }),
+            el("td", { class: "euphDetail num", text: formatNumber(row.initialVariable, null) }),
+            el("td", { class: "euphDetail num", text: formatNumber(row.changeVariable, null) })));
+    }
+    return table;
+}
+
+function makeImtDeltaTable(snapshot) {
+    const periods = snapshot.periods || [];
+    const sources = snapshotPeriodSources(snapshot, periods);
+    const table = el("table", { class: "grid period-grid imt-table" });
+    table.append(createSourceSuperHeader(snapshot, 2, periods));
+    table.append(el("tr", {}, el("th", { text: "Metric" }), el("th", { text: "Resource" }),
+        periods.map((period, index) => createPeriodHeader(period, snapshot.deltaRounded, index))));
+    const rows = [
+        ["Delta {Fractional: What-if (-) POR}", snapshot.deltaFractional, 3, ""],
+        ["Delta {(What-if-rounded)-Inventory}", snapshot.deltaRounded, 0, ""],
+        ["Operation%", snapshot.operationPct, 1, "%"],
+        ["Tool excess", snapshot.toolExcess, 0, "%"]
+    ];
+    rows.forEach(([label, values, digits, suffix]) => table.append(el("tr", { class: "delta" },
+        el("td", { class: "lbl", text: label }), el("td", { text: snapshot.resourceNames || "" }), values.map((value, index) => el("td", {
+            class: `num${shortageCellClass(snapshot.deltaRounded, index, true)}`,
+            text: Number.isFinite(value) ? formatNumber(value, digits) + suffix : "-"
+        })))));
+    return table;
+}
+
+function makeImtTable(snapshot) {
+    return makeImtDeltaTable(snapshot);
+}
+
+function makeSdaTable(snapshot, includeImt = true) {
+    const periods = snapshot.periods || [];
+    const sources = snapshotPeriodSources(snapshot, periods);
+    const width = 3 + periods.length;
+    const table = el("table", { class: "grid period-grid" });
+    table.append(createSourceSuperHeader(snapshot, 3, periods));
+    table.append(el("tr", {}, ["Product", "Resource", "Operation"].map(value => el("th", { text: value })),
+        periods.map((period, index) => createPeriodHeader(period, snapshot.deltaRounded, index))));
+    const addRow = (label, values, format, rowClass) => {
+        const detail = Array.isArray(label);
+        const labelCells = detail ? label.map(value => el("td", { class: "lbl", text: value }))
+            : [el("td", { colspan: 3, class: "lbl", text: label })];
+        table.append(el("tr", { class: rowClass }, labelCells, values.map((value, index) => el("td", {
+            class: `num${shortageCellClass(snapshot.deltaRounded, index, rowClass === "delta")}`,
+            text: rowClass === "inv" ? formatInventory(value) : Number.isFinite(value) ? formatNumber(value, format) : "-"
+        }))));
+    };
+    const addSection = (label, rowClass) => table.append(el("tr", {},
+        el("td", { colspan: width, class: `section ${rowClass}`, text: label })));
+    addRow("📦 Inventory", snapshot.inventory, 3, "inv");
+    addSection("📋 POR Requirement", "secBlue");
+    (snapshot.products || []).forEach((product, index) => addRow(
+        [product.prodgroup3 || product.commonName, product.resource, product.operation], product.por, 3, index % 2 ? "blue2" : "blue1"));
+    addRow("🔧 Others", snapshot.others, 3, "oth");
+    addRow("📊 Total (Fractional)", snapshot.porTotal, 3, "tot");
+    addRow("📈 Total Requirement (rounded)", snapshot.porRounded, null, "totR");
+    table.append(el("tr", { class: "blankRow" }, el("td", { colspan: width })));
+    addSection("🔮 What-If Requirement", "secGreen");
+    (snapshot.products || []).forEach((product, index) => addRow(
+        [product.prodgroup3 || product.commonName, product.resource, product.operation], product.wif, 3, index % 2 ? "green2" : "green1"));
+    addRow("🔧 Others", snapshot.others, 3, "oth");
+    addRow("📊 Total (Fractional)", snapshot.wifTotal, 3, "tot");
+    addRow("📈 Total Requirement (rounded)", snapshot.wifRounded, null, "totR");
+    if (!includeImt) return table;
+    table.append(el("tr", { class: "blankRow" }, el("td", { colspan: width })));
+    addSection("📊 Delta (Summarized to IMT)", "secRed");
+    addRow("📉 Delta {Fractional: What-if (-) POR}", snapshot.deltaFractional, 3, "delta");
+    addRow("📊 Delta {(What-if-rounded)-Inventory}", snapshot.deltaRounded, 0, "delta");
+    addRow("📈 Operation%", snapshot.operationPct, 1, "delta");
+    addRow("🔧 Tool excess", snapshot.toolExcess, 0, "delta");
+    return table;
+}
+
+function makeSummaryWifTable(snapshot) {
+    const periods = snapshot.periods || [];
+    const sources = snapshotPeriodSources(snapshot, periods);
+    const table = el("table", { class: "grid period-grid summary-card-table" });
+    table.append(createSourceSuperHeader(snapshot, 2, periods));
+    table.append(el("tr", {},
+        el("th", { text: snapshot.resourceNames || "Resource" }),
+        el("th", { text: "Operation" }),
+        periods.map((period, index) => createPeriodHeader(period, snapshot.deltaRounded, index))
+    ));
+    const requirementValues = values => (values || []).map(value =>
+        Number.isFinite(value) ? formatNumber(value, 3) : "-");
+    const rows = [
+        ["Inventory", snapshot.inventory, "inventory"],
+        ["POR Requirement", requirementValues(snapshot.porTotal), "requirement"],
+        ["WIF Requirement", requirementValues(snapshot.wifTotal), "requirement"],
+        ["Tool Shortage (Inventory - WIF Requirement)", snapshot.toolShortage, "shortage"]
+    ];
+    rows.forEach(([label, values, rowType]) => table.append(el("tr", {},
+        el("td", { class: "sumL", text: label }), el("td", { text: "—" }), values.map(value => el("td", {
+            class: `val${rowType === "shortage" ? value > 0 ? " pos" : value < 0 ? " neg" : "" : ""}`,
+            text: rowType === "inventory" ? formatInventory(value)
+                : rowType === "requirement" ? value
+                : Number.isFinite(value) ? formatNumber(value, 3) : "-"
+        })))));
+    return table;
+}
+
+function makeSummaryTable(snapshot) {
+    return makeSummaryWifTable(snapshot);
+}
+
+function showPortalView(viewId) {
+    $("entryView").classList.toggle("hidden-view", viewId !== "entryView");
+    $("trackerView").classList.toggle("hidden-view", viewId !== "trackerView");
+    $("mcrMetaCard").classList.toggle("hidden-view", viewId === "trackerView");
+    document.querySelectorAll(".portal-nav button").forEach(button => button.classList.toggle("active", button.dataset.view === viewId));
+    if (viewId === "trackerView") renderTracker();
+}
+
+function exportTrackerJson() {
+    const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), items: trackerItems }, null, 2)], { type: "application/json" });
+    downloadBlob(blob, `MCR_Tracker_${new Date().toISOString().slice(0, 10)}.json`);
+}
+
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = el("a", { href: url, download: filename });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}
+
+function exportTrackerWorkbook() {
+    const profile = $("templateProfile").value;
+    const headers = LOG_HEADERS;
+    const exportItems = trackerItems.filter(item => item.meta.profile === profile && item.meta.cycle === $("metaCycle").value.trim());
+    const rows = exportItems.map(itemLogFields);
+    const workbook = XLSX.utils.book_new();
+    const logSheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    XLSX.utils.book_append_sheet(workbook, logSheet, "AutoMCR Log");
+    exportItems.forEach((item, index) => {
+        const sheetName = wifSheetName(item);
+        XLSX.utils.book_append_sheet(workbook, makeWifSheet(item), sheetName);
+        const mcrCellAddress = XLSX.utils.encode_cell({ r: index + 1, c: 0 });
+        const mcrCell = logSheet[mcrCellAddress];
+        if (mcrCell) mcrCell.l = { Target: `#'${sheetName}'!A1`, Tooltip: `Open WIF #${item.mcrNumber} breakdown` };
+    });
+    XLSX.writeFile(workbook, `MCR_${profile === "test" ? "TEST" : "EOL_FOL"}_Log.xlsx`);
+}
+
+function wifSheetName(item) {
+    const metric = item.meta.projectType === "EUPH" ? "EUPH" : "MA%";
+    return `WIF ${item.mcrNumber} (${metric})`.slice(0, 31);
+}
+
+function appendSiteWifRows(rows, item, siteRun) {
+    const snapshot = siteRun.snapshot;
+    const blankLabels = ["", "", ""];
+    rows.push(
+        [`${siteRun.site} · ${siteRun.resource}`], [],
+        ["EUPH Input & Delta Calculation"], EUPH_HEADERS,
+        ...(snapshot.euphRows || []).map(row => [row.label || row.commonName, row.resource, row.operation,
+            row.initial, row.final, row.delta, row.initialVariable, row.changeVariable]),
+        [], ["SDA Analysis"], ["Product", "Resource", "Operation", ...snapshot.periods],
+        [...blankLabels, ...snapshot.sources.map(cleanPortalLabel)], ["📦 Inventory", ...blankLabels.slice(1), ...snapshot.inventory],
+        ["📋 POR Requirement"],
+        ...snapshot.products.map(product => [product.prodgroup3 || product.commonName, product.resource, product.operation, ...product.por]),
+        ["🔧 Others", ...blankLabels.slice(1), ...snapshot.others],
+        ["📊 Total (Fractional)", ...blankLabels.slice(1), ...snapshot.porTotal],
+        ["📈 Total Requirement (rounded)", ...blankLabels.slice(1), ...snapshot.porRounded], [],
+        ["🔮 What-If Requirement"],
+        ...snapshot.products.map(product => [product.prodgroup3 || product.commonName, product.resource, product.operation, ...product.wif]),
+        ["🔧 Others", ...blankLabels.slice(1), ...snapshot.others],
+        ["📊 Total (Fractional)", ...blankLabels.slice(1), ...snapshot.wifTotal],
+        ["📈 Total Requirement (rounded)", ...blankLabels.slice(1), ...snapshot.wifRounded], [],
+        ["📊 Delta (Summarized to IMT)"],
+        ["📉 Delta {Fractional: What-if (-) POR}", ...blankLabels.slice(1), ...snapshot.deltaFractional],
+        ["📊 Delta {(What-if-rounded)-Inventory}", ...blankLabels.slice(1), ...snapshot.deltaRounded],
+        ["📈 Operation%", ...blankLabels.slice(1), ...snapshot.operationPct],
+        ["🔧 Tool excess", ...blankLabels.slice(1), ...snapshot.toolExcess], [],
+        ["Summary"], ["", ...snapshot.sources.map(cleanPortalLabel)], [snapshot.resourceNames, ...snapshot.periods],
+        ["Inventory", ...snapshot.inventory], ["POR Requirement", ...snapshot.porTotal],
+        ["WIF Requirement", ...snapshot.wifTotal], ["Tool Shortage (Inventory - WIF Requirement)", ...snapshot.toolShortage]
+    );
+}
+
+function makeWifSheet(item) {
+    const rows = [[`MCR #${item.mcrNumber} · ${item.meta.cycle}`], []];
+    getSiteRuns(item).forEach((siteRun, index) => {
+        if (index) rows.push([], []);
+        appendSiteWifRows(rows, item, siteRun);
+    });
+    return XLSX.utils.aoa_to_sheet(rows);
+}
+
+async function importTrackerJson(file) {
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || !Array.isArray(parsed.items)) throw new Error("Backup file must contain an items array.");
+    for (const item of parsed.items) {
+        if (!item.itemId || !item.meta || !item.snapshot) continue;
+        await storeItem(item);
+    }
+    trackerItems = await loadTrackerItems();
+    renderTracker();
+}
+
+function parseAgentResultText(text) {
+    const fenced = String(text).match(/```json\s*([\s\S]*?)```/i);
+    let jsonText = fenced && fenced[1];
+    if (!jsonText) {
+        const source = String(text);
+        const start = source.indexOf("{");
+        if (start < 0) throw new Error("No JSON object was found. Paste the agent's mcr-agent-result/1 block.");
+        let depth = 0, quoted = false, escaped = false, end = -1;
+        for (let index = start; index < source.length; index++) {
+            const character = source[index];
+            if (quoted) {
+                if (escaped) escaped = false;
+                else if (character === "\\") escaped = true;
+                else if (character === '"') quoted = false;
+            } else if (character === '"') quoted = true;
+            else if (character === "{") depth++;
+            else if (character === "}" && --depth === 0) { end = index + 1; break; }
+        }
+        if (end < 0) throw new Error("The pasted JSON object is incomplete.");
+        jsonText = source.slice(start, end);
+    }
+    let result;
+    try { result = JSON.parse(jsonText); }
+    catch { throw new Error("The agent result is not valid JSON."); }
+    const schemaId = result && (result.schema || result["$schema"]);
+    if (!result || schemaId !== "mcr-agent-result/1") {
+        throw new Error('Expected schema "mcr-agent-result/1".');
+    }
+    return result;
+}
+
+function productsFromImpactDescription(description) {
+    const lines = str(description).split(/\r?\n/);
+    const start = lines.findIndex(line => /^\s*impact details\s*:\s*$/i.test(line));
+    if (start < 0) return [];
+    const products = [];
+    const numeric = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?";
+    const pattern = new RegExp(`^\\s*[\\u2022*-]\\s*(.+?):\\s*(Unknown|${numeric})\\s*(?:->|\\u2192)\\s*(Unknown|${numeric})(?:\\s*\\(([^)]*)\\))?\\s*$`, "i");
+    for (const line of lines.slice(start + 1)) {
+        if (!line.trim()) continue;
+        const match = line.match(pattern);
+        if (!match) break;
+        const value = text => /^unknown$/i.test(text) ? null : Number(text);
+        const percent = str(match[4]).trim().match(new RegExp(`^(${numeric})%$`, "i"));
+        const name = match[1].trim();
+        if (name) products.push({commonName: name, initialEuph: value(match[2]), finalEuph: value(match[3]),
+                                  deltaPct: percent ? Number(percent[1]) : null});
+    }
+    return products;
+}
+
+function buildAgentPortalItem(result, mcrNumber, cycle, itemId = null) {
+    const textValue = (value, label) => {
+        if (value === undefined || value === null) return "";
+        if (typeof value !== "string" && typeof value !== "number") throw new Error(`${label} must be text or null.`);
+        return String(value).trim();
+    };
+    const firstValue = (...values) => values.find(value => value !== undefined && value !== null && value !== "");
+    mcrNumber = textValue(mcrNumber, "portal-generated mcrNumber");
+    cycle = textValue(cycle, "portal-generated cycle");
+    if (!mcrNumber || !cycle) throw new Error("The portal could not assign an MCR number and cycle.");
+    if (!Array.isArray(result.resources) || !result.resources.length) throw new Error("Add at least one resource WIF table.");
+    const timestamp = new Date().toISOString();
+    const site = Array.isArray(result.impactedSites)
+        ? result.impactedSites.map(value => textValue(value, "impactedSites entry")).filter(Boolean).join("/")
+        : textValue(result.impactedSites, "impactedSites");
+    const siteRuns = result.resources.map((entry, index) => {
+        if (!entry || typeof entry !== "object") throw new Error(`Resource ${index + 1} must be an object.`);
+        const resource = textValue(entry.resource, `Resource ${index + 1} name`);
+        if (!resource) throw new Error(`Resource ${index + 1} needs a name.`);
+        const impactedProducts = Array.isArray(entry.impactedProducts)
+            ? [...entry.impactedProducts]
+            : typeof entry.impactedProducts === "string"
+                ? entry.impactedProducts.split(",").map(value => value.trim())
+                : [];
+        if (!Array.isArray(entry.periods) || !entry.periods.length ||
+            entry.periods.some(period => typeof period !== "string" || !period.trim())) {
+            throw new Error(`${resource}: periods must be a non-empty array of labels.`);
+        }
+        const periods = entry.periods.map(period => period.trim());
+        const suppliedSources = entry.periodSources ?? entry.sources;
+        if (suppliedSources !== undefined && (!Array.isArray(suppliedSources) || suppliedSources.length !== periods.length
+            || suppliedSources.some(source => typeof source !== "string"))) {
+            throw new Error(`${resource}: periodSources must contain one text source tag per period.`);
+        }
+        const periodSources = periods.map((period, periodIndex) =>
+            periodSourceTag(suppliedSources?.[periodIndex], period));
+        const alignedNumbers = (values, name, optional = false) => {
+            if (values === undefined && optional) return null;
+            if (!Array.isArray(values) || values.length !== periods.length ||
+                values.some(value => value !== null && (typeof value !== "number" || !Number.isFinite(value)))) {
+                throw new Error(`${resource}: ${name} must contain one finite number or null per period.`);
+            }
+            return values;
+        };
+        const unknownTools = periods.map(() => null);
+        const porTools = alignedNumbers(entry.porTools ?? entry.por_tools ?? unknownTools, "porTools");
+        const wifTools = alignedNumbers(entry.wifTools ?? entry.wif_tools ?? unknownTools, "wifTools");
+        const inventory = alignedNumbers(entry.inventory ?? entry.toolInventory ?? entry.tool_inventory, "inventory", true) || [...unknownTools];
+        const suppliedShortage = alignedNumbers(entry.toolShortage ?? entry.tool_shortage, "toolShortage", true);
+        const serializedShortageTolerance = 0.005 + 0.0005 + 0.0005;
+        const toolShortage = periods.map((period, periodIndex) => {
+            const available = inventory[periodIndex], requirement = wifTools[periodIndex];
+            const calculated = Number.isFinite(available) && Number.isFinite(requirement) ? available - requirement : null;
+            const supplied = suppliedShortage?.[periodIndex];
+            if (calculated !== null && supplied !== null && supplied !== undefined && Math.abs(calculated - supplied) > serializedShortageTolerance + 1e-9) {
+                throw new Error(`${resource}: toolShortage does not match inventory minus wifTools for ${period}.`);
+            }
+            return supplied ?? (calculated === null ? null : excelRound(calculated, 3));
+        });
+        const suppliedDelta = alignedNumbers(entry.delta, "delta", true);
+        const delta = periods.map((_, periodIndex) => {
+            const calculated = Number.isFinite(porTools[periodIndex]) && Number.isFinite(wifTools[periodIndex])
+                ? wifTools[periodIndex] - porTools[periodIndex] : null;
+            const supplied = suppliedDelta && suppliedDelta[periodIndex];
+            if (calculated !== null && supplied !== null && supplied !== undefined && Math.abs(calculated - supplied) > 1e-9) {
+                throw new Error(`${resource}: delta does not match wifTools minus porTools for ${periods[periodIndex]}.`);
+            }
+            return calculated ?? supplied ?? null;
+        });
+        const unknown = periods.map(() => null);
+        const deltaRounded = periods.map((_, periodIndex) =>
+            Number.isFinite(wifTools[periodIndex]) && Number.isFinite(inventory[periodIndex])
+                ? excelRound(excelRoundUp(wifTools[periodIndex]) - inventory[periodIndex], 0) : null);
+        const operationPct = periods.map((_, periodIndex) =>
+            Number.isFinite(porTools[periodIndex]) && Number.isFinite(wifTools[periodIndex]) && Number.isFinite(inventory[periodIndex])
+                ? inventory[periodIndex] === 0 ? 0 : excelRound((wifTools[periodIndex] - porTools[periodIndex]) / inventory[periodIndex] * 100, 1) : null);
+        const toolExcess = periods.map((_, periodIndex) =>
+            Number.isFinite(wifTools[periodIndex]) && Number.isFinite(inventory[periodIndex])
+                ? inventory[periodIndex] === 0 ? 0 : excelRound((inventory[periodIndex] - wifTools[periodIndex]) / inventory[periodIndex] * 100, 0) : null);
+        if (entry.products !== undefined && !Array.isArray(entry.products)) throw new Error(`${resource}: products must be an array.`);
+        const productsPayload = entry.products?.length ? entry.products : result.resources.length === 1
+            ? productsFromImpactDescription(firstValue(result.description, result.project_title, result.projectTitle)) : [];
+        const euphValue = (value, label) => {
+            if (value === undefined || value === null) return null;
+            if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${resource}: ${label} must be a finite number or null.`);
+            return value;
+        };
+        const products = productsPayload.map((product, productIndex) => {
+            if (!product || typeof product !== "object" || Array.isArray(product)) throw new Error(`${resource}: product ${productIndex + 1} must be an object.`);
+            const commonName = textValue(firstValue(product.commonName, product.product, product.prodgroup3), "product name");
+            return {
+                commonName, prodgroup3: textValue(product.prodgroup3, "prodgroup3"), resource,
+                operation: textValue(product.operation, "operation"), factory: textValue(product.factory, "factory"),
+                por: [...(alignedNumbers(product.por, `${commonName} por`, true) || unknownTools)],
+                wif: [...(alignedNumbers(product.wif, `${commonName} wif`, true) || unknownTools)]
+            };
+        });
+        const euphRows = products.map((product, productIndex) => ({
+            commonName: product.commonName, label: product.prodgroup3 || product.commonName,
+            resource, operation: product.operation, factory: product.factory,
+            initial: euphValue(productsPayload[productIndex].initialEuph, "initialEuph"),
+            final: euphValue(productsPayload[productIndex].finalEuph, "finalEuph"),
+            delta: euphValue(productsPayload[productIndex].deltaPct, "deltaPct"),
+            initialVariable: null, changeVariable: null
+        }));
+        const snapshot = {
+            mode: "agent-import", periods, rawPeriods: periods,
+            sdaFile: textValue(entry.sdaFile, `${resource}: sdaFile`),
+            capResetFile: textValue(entry.capResetFile, `${resource}: capResetFile`),
+            periodSources,
+            sources: periodSources.map(source => source === "SDA" ? "SDA (CC)" : "Cap Reset (EC)"), resourceNames: resource,
+            inventory: [...inventory], porProducts: products.map(product => product.por), porTotal: [...porTools],
+            porRounded: porTools.map(value => Number.isFinite(value) ? Math.ceil(value) : null),
+            others: [...unknown], wifProducts: products.map(product => product.wif), wifTotal: [...wifTools],
+            wifRounded: wifTools.map(value => Number.isFinite(value) ? excelRoundUp(value) : null),
+            deltaFractional: delta, deltaRounded,
+            operationPct, toolExcess, toolShortage,
+            euphRows, products
+        };
+        return { site, resource, impactedProducts, snapshot, sourceFiles: {} };
+    });
+    const projectTypeValue = firstValue(result.projectType, result.project_type);
+    const projectType = Array.isArray(projectTypeValue)
+        ? projectTypeValue.map(value => textValue(value, "projectType entry")).filter(Boolean).join(", ")
+        : textValue(projectTypeValue, "projectType");
+    const meta = {
+        cycle, profile: "eol-fol", moduleMlg: "", projectType,
+        site, spec: "", submissionCriteria: "",
+        typeOfMcr: textValue(firstValue(result.typeOfMcr, result.type_of_mcr), "typeOfMcr"),
+        impactCriteria: textValue(firstValue(result.impactCriteria, result.impact_criteria), "impactCriteria"),
+        owner: textValue(firstValue(result.owner, result.submitter), "owner"),
+        description: textValue(firstValue(result.description, result.project_title, result.projectTitle), "description"),
+        driver: textValue(firstValue(result.driver, result.engineering_driver, result.driverDescription), "driver"),
+        remark: cleanPortalLabel(textValue(firstValue(result.remark, result.notes), "remark"))
+    };
+    const item = {
+        itemId: itemId || (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`),
+        mcrNumber, meta, status: "Draft",
+        resource: [...new Set(siteRuns.map(run => run.resource))].join(", "),
+        snapshot: siteRuns[0].snapshot, siteRuns, sourceFiles: {},
+        createdAt: timestamp, updatedAt: timestamp,
+        audit: [{ at: timestamp, actor: meta.owner || "Gemini agent", action: "Result imported from chat", status: "Draft" }]
+    };
+    const normalized = normalizePortalSyncItem(item);
+    if (!isRenderableSyncItem(normalized)) throw new Error("The result does not meet the portal's MCR display requirements.");
+    return normalized;
+}
+
+function agentResultKey(result) {
+    const ignored = new Set(["schema", "$schema", "mcrNumber", "mcr_number", "mcrItemId", "cycle", "mcrCycle"]);
+    const canonical = value => {
+        if (Array.isArray(value)) return value.map(canonical);
+        if (value && typeof value === "object") return Object.fromEntries(
+            Object.keys(value).filter(key => !ignored.has(key)).sort().map(key => [key, canonical(value[key])])
+        );
+        return value;
+    };
+    return JSON.stringify(canonical(result));
+}
+
+async function importAgentResultText(text, confirmOverwrite = message => window.confirm(message)) {
+    const result = parseAgentResultText(text);
+    const resultKey = agentResultKey(result);
+    const existingIndex = trackerItems.findIndex(entry => entry.agentResultKey === resultKey);
+    const existing = existingIndex < 0 ? null : trackerItems[existingIndex];
+    const cycle = existing?.meta.cycle || $("metaCycle").value.trim() || currentMcrCycle();
+    const mcrNumber = existing?.mcrNumber || nextMcrNumber(cycle);
+    const item = buildAgentPortalItem(result, mcrNumber, cycle, existing?.itemId);
+    item.agentResultKey = resultKey;
+    if (existing && !confirmOverwrite(`Replace the existing imported MCR #${item.mcrNumber} for ${item.meta.cycle}?`)) {
+        return { cancelled: true, item };
+    }
+    if (existing) {
+        item.createdAt = existing.createdAt;
+        item.audit = [...(existing.audit || []), ...item.audit];
+    }
+    await storeItem(item);
+    if (existing) trackerItems[existingIndex] = item;
+    else trackerItems.unshift(item);
+    renderTracker();
+    return { cancelled: false, item, updated: !!existing };
+}
+
+function openAgentResultDialog() {
+    const dialog = el("dialog", { class: "wif-dialog" });
+    const input = el("textarea", { rows: "16", "aria-label": "Agent result JSON",
+        placeholder: "Paste the Gemini reply containing an mcr-agent-result/1 JSON block." });
+    const status = el("p", { role: "status", "aria-live": "polite", class: "portal-note" });
+    const close = () => dialog.close();
+    dialog.append(el("div", { class: "card-body" },
+        el("div", { class: "tracker-toolbar" }, el("h3", { text: "Paste agent result" }),
+            el("button", { type: "button", class: "quiet", text: "Close", onclick: close })),
+        input, status,
+        el("div", { class: "tracker-toolbar" },
+            el("span", { class: "portal-note", text: "Imported records stay Draft." }),
+            el("button", { type: "button", text: "Import result", onclick: async () => {
+                try {
+                    const imported = await importAgentResultText(input.value);
+                    if (imported.cancelled) return;
+                    status.textContent = imported.updated ? "Agent result updated." : "Agent result added to the log.";
+                    close();
+                    showPortalView("trackerView");
+                } catch (error) { status.textContent = error.message; }
+            } }))));
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.showModal();
+}
+
+function normalizePortalSyncItem(source) {
+    if (!source || typeof source.itemId !== "string" || !source.itemId || !source.meta) return null;
+    const meta = {
+        cycle: "", profile: "eol-fol", moduleMlg: "", projectType: "", site: "", spec: "",
+        submissionCriteria: "", typeOfMcr: "", impactCriteria: "", mwg: "", ieMlg: "",
+        mcrTypes: "", approveBy: "", owner: "", actionPlan: "", driver: "", description: "", remark: "",
+        ...source.meta
+    };
+    const siteRuns = Array.isArray(source.siteRuns) && source.siteRuns.length
+        ? source.siteRuns
+        : (Array.isArray(source.resourceRuns) ? source.resourceRuns.map(run => ({
+            site: meta.site || "", resource: run.resource, snapshot: run.snapshot, sourceFiles: source.sourceFiles || {},
+            ...(Array.isArray(run.impactedProducts) ? {impactedProducts: run.impactedProducts} : {})
+        })) : []);
+    const snapshot = source.snapshot || (siteRuns.length ? siteRuns[0].snapshot : null);
+    const requiredArrays = ["periods", "sources", "inventory", "porProducts", "porTotal", "porRounded", "others",
+        "wifProducts", "wifTotal", "wifRounded", "deltaFractional", "deltaRounded", "operationPct", "toolExcess",
+        "toolShortage", "euphRows", "products"];
+    if (!snapshot || requiredArrays.some(key => !Array.isArray(snapshot[key])) || !siteRuns.length ||
+        siteRuns.some(run => !run.snapshot || requiredArrays.some(key => !Array.isArray(run.snapshot[key])))) return null;
+
+    const now = new Date().toISOString();
+    return {
+        ...source,
+        meta,
+        status: source.status || "Draft",
+        resource: source.resource || [...new Set(siteRuns.map(run => run.resource))].join(", "),
+        snapshot,
+        siteRuns,
+        sourceFiles: source.sourceFiles || {},
+        createdAt: source.createdAt || now,
+        updatedAt: source.updatedAt || now,
+        audit: Array.isArray(source.audit) ? source.audit : []
+    };
+}
+
+const BACKEND_SYNC_PATH = "../Backend/mcr_portal_sync.json";
+let backendSyncInProgress = false;
+
+function trackerContentKey(item) {
+    const canonical = value => {
+        if (Array.isArray(value)) return value.map(canonical);
+        if (value && typeof value === "object") return Object.fromEntries(
+            Object.keys(value).sort().map(key => [key, canonical(value[key])])
+        );
+        return value;
+    };
+    const { backendSync, createdAt, updatedAt, mcrNumber, ...content } = item;
+    if (Array.isArray(content.audit)) content.audit = content.audit.filter(entry =>
+        !["MCR number changed after deletion", "MCR number normalized"].includes(entry?.action));
+    return JSON.stringify(canonical(content));
+}
+
+function isRenderableSyncItem(item) {
+    if (!item || !item.meta.cycle || !item.mcrNumber || !TRACKER_STATUSES.includes(item.status)) return false;
+    const metrics = ["inventory", "porTotal", "porRounded", "others", "wifTotal", "wifRounded",
+        "deltaFractional", "deltaRounded", "operationPct", "toolExcess", "toolShortage"];
+    return item.siteRuns.every(run => {
+        const snapshot = run.snapshot;
+        const count = snapshot.periods.length;
+        return typeof run.resource === "string" && !!run.resource &&
+            snapshot.periods.every(period => typeof period === "string") &&
+            snapshot.sources.length === count && snapshot.sources.every(source => typeof source === "string") &&
+            metrics.every(key => snapshot[key].length === count &&
+                snapshot[key].every(value => value === null || Number.isFinite(value))) &&
+            snapshot.products.every(product => product && typeof product.commonName === "string" &&
+                typeof product.operation === "string" && Array.isArray(product.por) && Array.isArray(product.wif) &&
+                product.por.length === count && product.wif.length === count);
+    });
+}
+
+async function mergeBackendTrackerItems(sources) {
+    const counts = { added: 0, updated: 0, unchanged: 0, rejected: 0, conflicts: 0 };
+    const seen = new Set();
+    for (const source of sources) {
+        let item;
+        try { item = normalizePortalSyncItem(source); }
+        catch { counts.rejected++; continue; }
+        if (!isRenderableSyncItem(item) || seen.has(item.itemId)) { counts.rejected++; continue; }
+        seen.add(item.itemId);
+        const index = trackerItems.findIndex(local => local.itemId === item.itemId);
+        const local = index === -1 ? null : trackerItems[index];
+        const contentKey = trackerContentKey(item);
+        if (local && trackerContentKey(local) === contentKey) { counts.unchanged++; continue; }
+        const remoteTime = Date.parse(source.updatedAt);
+        if (local) {
+            const importedTime = Date.parse(local.backendSync?.updatedAt || local.updatedAt);
+            if (!Number.isFinite(remoteTime) || !Number.isFinite(importedTime)) { counts.conflicts++; continue; }
+            if (remoteTime < importedTime) { counts.unchanged++; continue; }
+            if (remoteTime === importedTime || !local.backendSync ||
+                trackerContentKey(local) !== local.backendSync.contentKey) { counts.conflicts++; continue; }
+        }
+        if (local) {
+            item.mcrNumber = local.mcrNumber;
+            const localNumberAudit = (local.audit || []).filter(entry =>
+                ["MCR number changed after deletion", "MCR number normalized"].includes(entry?.action));
+            item.audit = [...item.audit.filter(entry =>
+                !["MCR number changed after deletion", "MCR number normalized"].includes(entry?.action)), ...localNumberAudit];
+        }
+        item.backendSync = { updatedAt: source.updatedAt || null, contentKey };
+        await storeItem(item);
+        if (local) { trackerItems[index] = item; counts.updated++; }
+        else { trackerItems.push(item); counts.added++; }
+    }
+    return counts;
+}
+
+async function syncTrackerFromBackend() {
+    if (backendSyncInProgress) return;
+    const status = $("backendSyncStatus");
+    if (location.protocol === "file:") {
+        status.textContent = "Local file mode: backend sync requires the hosted SharePoint portal. Cached items remain available.";
+        return;
+    }
+    backendSyncInProgress = true;
+    $("syncTrackerBtn").disabled = true;
+    status.textContent = "Syncing backend records...";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const response = await fetch(BACKEND_SYNC_PATH, {
+            cache: "no-store", credentials: "same-origin", signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`Backend request returned HTTP ${response.status}. Check the file path and read permissions.`);
+        const text = await response.text();
+        let data;
+        try { data = JSON.parse(text); }
+        catch { throw new Error("Backend response is not JSON. Check for a SharePoint login or preview page."); }
+        if (!data || !Array.isArray(data.items)) throw new Error("Backend JSON must contain an items array.");
+        const counts = await mergeBackendTrackerItems(data.items);
+        if (counts.added || counts.updated) trackerItems = await loadTrackerItems();
+        status.textContent = `Synced ${new Date().toLocaleTimeString()}: ${counts.added} added, ${counts.updated} updated, ` +
+            `${counts.unchanged} unchanged, ${counts.rejected} rejected, ${counts.conflicts} conflicts kept locally.`;
+    } catch (error) {
+        status.textContent = `Sync failed; ${trackerItems.length} cached item(s) retained: ` +
+            (error.name === "AbortError" ? "Backend request timed out." : error.message);
+    } finally {
+        clearTimeout(timeout);
+        backendSyncInProgress = false;
+        $("syncTrackerBtn").disabled = false;
+        renderTracker();
+    }
+}
+
+async function init() {
+    $("metaCycle").value = currentMcrCycle();
+    const options = (id, values, selected) => {
+        $(id).replaceChildren(...values.map(v => el("option", { value: v, text: v })));
+        $(id).value = selected;
+    };
+    const weeks = Array.from({ length: 52 }, (_v, i) => String(i + 1));
+    options("mStartMonth", MONTH_NAMES, "July");
+    options("mStartYear", YEARS, "2026");
+    options("mEndMonth", MONTH_NAMES, "March");
+    options("mEndYear", YEARS, "2027");
+    options("wStart", weeks, "14");
+    options("wEnd", weeks, "22");
+    options("wStartYear", YEARS, "2026");
+    options("wEndYear", YEARS, "2026");
+    options("wCapEndMonth", MONTH_NAMES, "March");
+    options("wCapEndYear", YEARS, "2027");
+    options("qStart", ["1", "2", "3", "4"], "1");
+    options("qStartYear", YEARS, "2026");
+    options("qEnd", ["1", "2", "3", "4"], "3");
+    options("qEndYear", YEARS, "2026");
+    $("flowType").replaceChildren(...CAP_RESET_FLOWTYPE_OPTIONS.map(v => el("option", { value: v, text: v })));
+    fillSelect("productFactory", ["PG"], "PG");
+
+    $("period").addEventListener("change", updatePeriodVisibility);
+    $("wExtendMonthly").addEventListener("change", () => {
+        $("wCapEndMonth").disabled = !$("wExtendMonthly").checked;
+        $("wCapEndYear").disabled = !$("wExtendMonthly").checked;
+    });
+    $("mfgStage").addEventListener("change", () => {
+        if (euphFiles.length) reloadEUPHFiles();
+    });
+    $("fileSda").addEventListener("change", () => onFileChosen("sda"));
+    $("fileEuph").addEventListener("change", async () => {
+        const files = [...$("fileEuph").files];
+        // Clear so the same file can be picked again after removal.
+        $("fileEuph").value = "";
+        await addEUPHFiles(files);
+    });
+    $("fileCap").addEventListener("change", () => onFileChosen("cap"));
+    $("fileMcs").addEventListener("change", () => onFileChosen("mcs"));
+    $("removeSda").addEventListener("click", () => { $("fileSda").value = ""; onFileChosen("sda"); });
+    $("removeEuph").addEventListener("click", () => { euphFiles.length = 0; refreshEUPH(); });
+    $("removeCap").addEventListener("click", () => { $("fileCap").value = ""; onFileChosen("cap"); });
+    $("removeMcs").addEventListener("click", () => { $("fileMcs").value = ""; onFileChosen("mcs"); });
+    $("addRow").addEventListener("click", () => addProductRow());
+    $("clearRows").addEventListener("click", () => { $("productBody").replaceChildren(); addProductRow(); });
+    $("pasteProductsBtn").addEventListener("click", applyBulkProductPaste);
+    $("bulkProductPaste").addEventListener("paste", (event) => {
+        const clipboard = event.clipboardData && event.clipboardData.getData ? event.clipboardData.getData("text/plain") : "";
+        if (!clipboard) return;
+        const rows = parseProductPaste(clipboard);
+        if (!rows.length) return;
+        event.preventDefault();
+        $("bulkProductPaste").value = clipboard;
+        applyBulkProductPaste();
+    });
+    $("runBtn").addEventListener("click", runAnalysis);
+    $("exportBtn").addEventListener("click", exportResults);
+    $("mcsBtn").addEventListener("click", downloadUpdatedMCS);
+    $("saveMcrBtn").addEventListener("click", saveCurrentMcr);
+    $("exploreBtn").addEventListener("click", () => $("runBtn").click());
+    $("goTrackerBtn").addEventListener("click", () => showPortalView("trackerView"));
+    document.querySelectorAll(".portal-nav button").forEach(button => button.addEventListener("click", () => showPortalView(button.dataset.view)));
+    $("metaCycle").addEventListener("input", () => {
+        $("activeCycle").textContent = $("metaCycle").value.trim() || "Cycle not set";
+        renderAppendTargets();
+    });
+    $("trackerSearch").addEventListener("input", renderTracker);
+    $("trackerStatusFilter").addEventListener("change", renderTracker);
+    $("templateProfile").addEventListener("change", () => { renderAppendTargets(); renderTracker(); });
+    $("exportLogBtn").addEventListener("click", exportTrackerWorkbook);
+    $("exportJsonBtn").addEventListener("click", exportTrackerJson);
+    $("pasteAgentResultBtn").addEventListener("click", openAgentResultDialog);
+    $("syncTrackerBtn").addEventListener("click", syncTrackerFromBackend);
+    $("importJsonInput").addEventListener("change", async event => {
+        const file = event.target.files[0];
+        if (!file) return;
+        try { await importTrackerJson(file); $("portalSaveStatus").textContent = `Restored ${trackerItems.length} item(s).`; }
+        catch (error) { $("portalSaveStatus").textContent = `Restore failed: ${error.message}`; }
+        event.target.value = "";
+    });
+    $("appendToMcr").addEventListener("change", () => {
+        if (state.resourceRuns.length) {
+            displayCompounding(state.resourceRuns.map(resourceRun => currentRunSnapshot(resourceRun.run)), readMcrMetadata(), $("appendToMcr").value);
+        }
+    });
+    $("runResourceView").addEventListener("change", () => selectRunResource($("runResourceView").value));
+
+    for (let i = 0; i < 5; i++) addProductRow();
+    updatePeriodVisibility();
+    $("activeCycle").textContent = $("metaCycle").value.trim() || "Cycle not set";
+    let localLoadError = "";
+    try {
+        trackerItems = await loadTrackerItems();
+    } catch (error) {
+        localLoadError = error.message;
+        trackerItems = [];
+    }
+    if (localLoadError) $("portalSaveStatus").textContent = `Browser cache unavailable: ${localLoadError}`;
+    renderTracker();
+    await syncTrackerFromBackend();
+    if (location.protocol !== "file:") setInterval(() => {
+        if (document.visibilityState === "visible") syncTrackerFromBackend();
+    }, 60000);
+    if (typeof XLSX === "undefined") {
+        $("runStatus").textContent = "Error: the SheetJS library could not be loaded (internet access to cdn.sheetjs.com is required).";
+        $("runStatus").className = "err";
+    }
+}
+
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
