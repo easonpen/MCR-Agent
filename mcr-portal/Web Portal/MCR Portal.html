@@ -155,11 +155,13 @@
         <button type="button" data-view="trackerView">AutoMCR Log <span id="trackerCount" class="status-chip">0</span></button>
     </nav>
     <div class="portal-intro">
-        <div><h1>Change request workspace</h1><p>Review proposed model changes against factory capacity, then save an auditable MCR record.</p><p class="portal-note">Records are stored in this browser. Use Backup JSON to transfer or protect them.</p></div>
+        <div><h1>Change request workspace</h1><p>Review proposed model changes against factory capacity, then save an auditable MCR record.</p><p class="portal-note">Records sync across your team via GitHub Enterprise when connected, with local browser cache and JSON backup.</p></div>
         <span id="activeCycle" class="status-chip">Cycle not set</span>
     </div>
     <div class="portal-actions">
-        <button type="button" id="syncTrackerBtn" class="quiet" title="Fetch the latest backend MCR records">Sync</button>
+        <button type="button" id="syncTrackerBtn" class="quiet" title="Fetch the latest shared MCR records">Sync</button>
+        <button type="button" id="ghConfigBtn" class="quiet" title="Configure GitHub Enterprise multi-user sync">GitHub Sync</button>
+        <span id="ghRepoBadge" class="status-chip" hidden></span>
         <span id="backendSyncStatus" class="portal-note" role="status" aria-live="polite">Sync not started.</span>
     </div>
     <section class="card" id="mcrMetaCard">
@@ -2025,7 +2027,7 @@ async function saveCurrentMcr() {
             existing.updatedAt = new Date().toISOString();
             existing.audit.push({ at: existing.updatedAt, actor: meta.owner || "local user",
                 action: `Added ${newSiteRuns.length} WIF Resource table(s) for ${meta.site}`, status: existing.status });
-            await storeItem(existing);
+            await saveItemShared(existing, `Updated MCR #${existing.mcrNumber} (${meta.site})`);
             renderTracker();
             message.textContent = `Added ${newSiteRuns.length} Resource table(s) for ${meta.site} to MCR #${existing.mcrNumber}.`;
             showPortalView("trackerView");
@@ -2038,12 +2040,14 @@ async function saveCurrentMcr() {
             meta, status: "Pending Review", resource: [...new Set(newSiteRuns.map(run => run.resource))].join(", "),
             snapshot, siteRuns: newSiteRuns, sourceFiles: newSiteRuns[0].sourceFiles,
             createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-            audit: [{ at: new Date().toISOString(), actor: meta.owner || "local user", action: "Created from WIF run", status: "Pending Review" }]
+            audit: [{ at: new Date().toISOString(), actor: currentActorName(meta.owner), action: "Created from WIF run", status: "Pending Review" }]
         };
-        await storeItem(item);
+        await saveItemShared(item, `Add MCR #${item.mcrNumber} (${meta.cycle} - ${item.resource})`);
         trackerItems.unshift(item);
         renderTracker();
-        message.textContent = `Saved MCR #${item.mcrNumber} to this browser.`;
+        message.textContent = isGitHubWriteEnabled()
+            ? `Saved MCR #${item.mcrNumber} and synced to GitHub.`
+            : `Saved MCR #${item.mcrNumber} to this browser.`;
         showPortalView("trackerView");
     } catch (error) {
         message.textContent = error.message;
@@ -2181,8 +2185,8 @@ async function updateItemStatus(item, status) {
     const oldStatus = item.status;
     item.status = status;
     item.updatedAt = new Date().toISOString();
-    item.audit.push({ at: item.updatedAt, actor: item.meta.owner || "local user", action: "Status changed", from: oldStatus, status });
-    await storeItem(item);
+    item.audit.push({ at: item.updatedAt, actor: currentActorName(item.meta.owner), action: "Status changed", from: oldStatus, status });
+    await saveItemShared(item, `MCR #${item.mcrNumber} status: ${oldStatus} -> ${status}`);
     renderTracker();
 }
 
@@ -2206,9 +2210,13 @@ function reindexMcrNumbers(items, cycle, timestamp = new Date().toISOString(), a
 }
 
 async function deleteMcrItem(item) {
-    if (!confirm(`Delete MCR #${item.mcrNumber} from this browser? Remaining items in ${item.meta?.cycle || "this cycle"} will be renumbered locally. Other browsers and previous exports will not change.`)) return;
+    const scopeNote = isGitHubWriteEnabled()
+        ? "This will also delete it from the shared GitHub tracker for all teammates."
+        : "Other browsers will not change unless GitHub Sync write access is connected.";
+    if (!confirm(`Delete MCR #${item.mcrNumber} (${item.meta?.cycle || "this cycle"})? Remaining items in this cycle will be renumbered. ${scopeNote}`)) return;
     try {
         const db = await openTrackerDb();
+        let renumberedChanges = [];
         trackerItems = await new Promise((resolve, reject) => {
             const transaction = db.transaction("items", "readwrite");
             const store = transaction.objectStore("items");
@@ -2218,16 +2226,19 @@ async function deleteMcrItem(item) {
                 const deleted = request.result.find(entry => entry.itemId === item.itemId);
                 if (!deleted) { transaction.abort(); return; }
                 remaining = request.result.filter(entry => entry.itemId !== item.itemId);
-                const changes = reindexMcrNumbers(remaining, str(deleted.meta?.cycle).trim());
-                const replacements = new Map(changes.map(entry => [entry.itemId, entry]));
+                renumberedChanges = reindexMcrNumbers(remaining, str(deleted.meta?.cycle).trim());
+                const replacements = new Map(renumberedChanges.map(entry => [entry.itemId, entry]));
                 remaining = remaining.map(entry => replacements.get(entry.itemId) || entry);
                 store.delete(item.itemId);
-                changes.forEach(entry => store.put(entry));
+                renumberedChanges.forEach(entry => store.put(entry));
             };
             transaction.oncomplete = () => resolve(remaining);
             transaction.onabort = transaction.onerror = () => reject(transaction.error || new Error("Could not delete or renumber MCR items."));
         });
         renderTracker();
+        if (isGitHubWriteEnabled()) {
+            await deleteItemFromGitHub(item, renumberedChanges);
+        }
     } catch (error) {
         alert(`Could not delete MCR #${item.mcrNumber}: ${error.message}`);
     }
@@ -2463,9 +2474,10 @@ async function importTrackerJson(file) {
     if (!parsed || !Array.isArray(parsed.items)) throw new Error("Backup file must contain an items array.");
     for (const item of parsed.items) {
         if (!item.itemId || !item.meta || !item.snapshot) continue;
-        await storeItem(item);
+        await saveItemShared(item, `Restore MCR #${item.mcrNumber || ""}`, false);
     }
     trackerItems = await loadTrackerItems();
+    if (isGitHubWriteEnabled()) await pushSyncBundleToGitHub("Refresh sync index after JSON restore");
     renderTracker();
 }
 
@@ -2625,6 +2637,10 @@ function buildAgentPortalItem(result, mcrNumber, cycle, itemId = null) {
             delta: euphValue(productsPayload[productIndex].deltaPct, "deltaPct"),
             initialVariable: null, changeVariable: null
         }));
+        const others = periods.map((_, periodIndex) =>
+            Number.isFinite(porTools[periodIndex]) && products.length && products.every(product => Number.isFinite(product.por[periodIndex]))
+                ? Number((porTools[periodIndex] - products.reduce((sum, product) => sum + product.por[periodIndex], 0)).toFixed(6))
+                : null);
         const snapshot = {
             mode: "agent-import", periods, rawPeriods: periods,
             sdaFile: textValue(entry.sdaFile, `${resource}: sdaFile`),
@@ -2633,7 +2649,7 @@ function buildAgentPortalItem(result, mcrNumber, cycle, itemId = null) {
             sources: periodSources.map(source => source === "SDA" ? "SDA (CC)" : "Cap Reset (EC)"), resourceNames: resource,
             inventory: [...inventory], porProducts: products.map(product => product.por), porTotal: [...porTools],
             porRounded: porTools.map(value => Number.isFinite(value) ? Math.ceil(value) : null),
-            others: [...unknown], wifProducts: products.map(product => product.wif), wifTotal: [...wifTools],
+            others, wifProducts: products.map(product => product.wif), wifTotal: [...wifTools],
             wifRounded: wifTools.map(value => Number.isFinite(value) ? excelRoundUp(value) : null),
             deltaFractional: delta, deltaRounded,
             operationPct, toolExcess, toolShortage,
@@ -2696,7 +2712,7 @@ async function importAgentResultText(text, confirmOverwrite = message => window.
         item.createdAt = existing.createdAt;
         item.audit = [...(existing.audit || []), ...item.audit];
     }
-    await storeItem(item);
+    await saveItemShared(item, `${existing ? "Update" : "Import"} agent MCR #${item.mcrNumber} (${item.meta.cycle})`);
     if (existing) trackerItems[existingIndex] = item;
     else trackerItems.unshift(item);
     renderTracker();
@@ -2765,8 +2781,10 @@ function normalizePortalSyncItem(source) {
     };
 }
 
-const BACKEND_SYNC_PATH = "../Backend/mcr_portal_sync.json";
+const STATIC_SYNC_PATHS = ["./data/mcr_portal_sync.json", "../Backend/mcr_portal_sync.json"];
+const GH_CONFIG_STORAGE_KEY = "mcrPortalGhConfig";
 let backendSyncInProgress = false;
+let resolvedGhDataPrefix = "";
 
 function trackerContentKey(item) {
     const canonical = value => {
@@ -2776,10 +2794,269 @@ function trackerContentKey(item) {
         );
         return value;
     };
-    const { backendSync, createdAt, updatedAt, mcrNumber, ...content } = item;
+    const { backendSync, _ghSha, createdAt, updatedAt, mcrNumber, ...content } = item;
     if (Array.isArray(content.audit)) content.audit = content.audit.filter(entry =>
         !["MCR number changed after deletion", "MCR number normalized"].includes(entry?.action));
     return JSON.stringify(canonical(content));
+}
+
+function stripLocalCacheFields(item) {
+    const { _ghSha, backendSync, ...clean } = item;
+    return clean;
+}
+
+function encodeUtf8Base64(text) {
+    const bytes = new TextEncoder().encode(String(text));
+    const chunks = [];
+    for (let i = 0; i < bytes.length; i += 8192) {
+        chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+    }
+    return btoa(chunks.join(""));
+}
+
+function decodeUtf8Base64(b64) {
+    const binary = atob(String(b64).replace(/\s+/g, ""));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+}
+
+function detectPagesRepoDefaults() {
+    const params = new URLSearchParams(location.search);
+    const defaults = {
+        githubHost: params.get("ghHost") || "",
+        repo: params.get("ghRepo") || "",
+        branch: params.get("ghBranch") || "main",
+        dataPath: params.get("ghDataPath") || "",
+        actor: ""
+    };
+    if (/^https?:$/i.test(location.protocol)) {
+        const host = location.hostname.toLowerCase();
+        const parts = location.pathname.split("/").map(p => decodeURIComponent(p)).filter(Boolean);
+        let dirParts = null;
+        // e.g. pages.github.intel.com/<owner>/<repo>/...
+        if (host.startsWith("pages.") && parts.length >= 2) {
+            const baseDomain = host.slice("pages.".length);
+            if (!defaults.githubHost) defaults.githubHost = `${location.protocol}//${baseDomain}`;
+            if (!defaults.repo) defaults.repo = `${parts[0]}/${parts[1]}`;
+            dirParts = parts.slice(2);
+        } else if ((host.endsWith(".github.io") || host.includes(".github.")) && parts.length >= 1) {
+            const owner = host.split(".")[0];
+            if (!defaults.githubHost) defaults.githubHost = host.endsWith(".github.io") ? "https://github.com" : `${location.protocol}//${host.split(".").slice(1).join(".")}`;
+            if (!defaults.repo) defaults.repo = `${owner}/${parts[0]}`;
+            dirParts = parts.slice(1);
+        }
+        if (!defaults.dataPath && dirParts) {
+            const folderSegs = dirParts.length && /\.html?$/i.test(dirParts[dirParts.length - 1])
+                ? dirParts.slice(0, -1)
+                : dirParts;
+            defaults.dataPath = folderSegs.length ? `${folderSegs.join("/")}/data` : "data";
+        }
+    }
+    if (!defaults.githubHost) defaults.githubHost = "https://github.intel.com";
+    if (!defaults.dataPath) defaults.dataPath = "auto";
+    return defaults;
+}
+
+function getGitHubConfig() {
+    const defaults = detectPagesRepoDefaults();
+    let stored = {};
+    try {
+        stored = JSON.parse(localStorage.getItem(GH_CONFIG_STORAGE_KEY) || "{}") || {};
+    } catch { stored = {}; }
+    const host = (stored.githubHost || defaults.githubHost || "https://github.intel.com").trim().replace(/\/+$/, "");
+    const repo = (stored.repo || defaults.repo || "").trim().replace(/^\/+|\/+$/g, "");
+    const branch = (stored.branch || defaults.branch || "main").trim();
+    const dataPath = (stored.dataPath || defaults.dataPath || "auto").trim();
+    const token = (stored.token || "").trim();
+    const actor = (stored.actor || defaults.actor || "").trim();
+    let apiBase = `${host}/api/v3`;
+    if (/^https?:\/\/(api\.)?github\.com$/i.test(host)) apiBase = "https://api.github.com";
+    else if (host.endsWith("/api/v3")) apiBase = host;
+    return { githubHost: host, apiBase, repo, branch, dataPath, token, actor };
+}
+
+function isGitHubWriteEnabled() {
+    const cfg = getGitHubConfig();
+    return Boolean(cfg.repo && cfg.token);
+}
+
+function currentActorName(fallback = "") {
+    return getGitHubConfig().actor || fallback || $("metaOwner")?.value.trim() || "portal user";
+}
+
+function updateGitHubBadge() {
+    const badge = $("ghRepoBadge");
+    if (!badge) return;
+    const cfg = getGitHubConfig();
+    if (cfg.repo && cfg.token) {
+        badge.hidden = false;
+        badge.setAttribute("data-status", "Approved");
+        badge.textContent = `GitHub R/W: ${cfg.repo}`;
+    } else if (cfg.repo) {
+        badge.hidden = false;
+        badge.setAttribute("data-status", "Pending Review");
+        badge.textContent = `GitHub Read-Only: ${cfg.repo}`;
+    } else {
+        badge.hidden = true;
+        badge.textContent = "";
+    }
+}
+
+function encodeGhPath(pathText) {
+    return String(pathText).replace(/^\/+|\/+$/g, "").split("/").filter(Boolean).map(encodeURIComponent).join("/");
+}
+
+async function ghApiRequest(cfg, method, endpoint, bodyObj = undefined) {
+    const cleanEp = String(endpoint || "").replace(/^\/+|\/+$/g, "");
+    const url = cleanEp ? `${cfg.apiBase}/repos/${cfg.repo}/${cleanEp}` : `${cfg.apiBase}/repos/${cfg.repo}`;
+    const headers = { "Accept": "application/vnd.github.v3+json" };
+    if (cfg.token) headers["Authorization"] = `Bearer ${cfg.token}`;
+    let body;
+    if (bodyObj !== undefined) {
+        headers["Content-Type"] = "application/json; charset=utf-8";
+        body = JSON.stringify(bodyObj);
+    }
+    const response = await fetch(url, { method, headers, body, cache: "no-store" });
+    const text = await response.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
+    return { status: response.status, ok: response.ok, data };
+}
+
+async function resolveGhDataPrefix(cfg) {
+    if (cfg.dataPath && cfg.dataPath.toLowerCase() !== "auto") {
+        return cfg.dataPath.replace(/^\/+|\/+$/g, "");
+    }
+    if (resolvedGhDataPrefix) return resolvedGhDataPrefix;
+    const ref = encodeURIComponent(cfg.branch);
+    for (const [htmlCandidate, dataPrefix] of [
+        ["mcr-portal/Web Portal/MCR Portal.html", "mcr-portal/Web Portal/data"],
+        ["Web Portal/MCR Portal.html", "Web Portal/data"]
+    ]) {
+        const probe = await ghApiRequest(cfg, "GET", `contents/${encodeGhPath(htmlCandidate)}?ref=${ref}`);
+        if (probe.status === 200) {
+            resolvedGhDataPrefix = dataPrefix;
+            return resolvedGhDataPrefix;
+        }
+    }
+    resolvedGhDataPrefix = "data";
+    return resolvedGhDataPrefix;
+}
+
+async function ghPutJson(cfg, repoPath, jsonValue, message, knownSha = "") {
+    const encodedPath = encodeGhPath(repoPath);
+    const ref = encodeURIComponent(cfg.branch);
+    let sha = knownSha;
+    if (!sha) {
+        const existing = await ghApiRequest(cfg, "GET", `contents/${encodedPath}?ref=${ref}`);
+        if (existing.status === 200 && existing.data?.sha) sha = existing.data.sha;
+    }
+    const content = encodeUtf8Base64(JSON.stringify(jsonValue, null, 2) + "\n");
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const payload = { message, content, branch: cfg.branch, ...(sha ? { sha } : {}) };
+        const res = await ghApiRequest(cfg, "PUT", `contents/${encodedPath}`, payload);
+        if (res.ok) return res.data?.content?.sha || "";
+        if (res.status === 409 && attempt === 0) {
+            const latest = await ghApiRequest(cfg, "GET", `contents/${encodedPath}?ref=${ref}`);
+            if (latest.status === 200 && latest.data?.sha) { sha = latest.data.sha; continue; }
+        }
+        throw new Error(`GitHub write failed (${res.status}): ${res.data?.message || repoPath}`);
+    }
+    return "";
+}
+
+async function pushSyncBundleToGitHub(commitMessage = "Update MCR portal sync index") {
+    if (!isGitHubWriteEnabled()) return;
+    const cfg = getGitHubConfig();
+    const prefix = await resolveGhDataPrefix(cfg);
+    const cleanItems = trackerItems
+        .slice()
+        .sort((a, b) => str(b.updatedAt).localeCompare(str(a.updatedAt)))
+        .map(stripLocalCacheFields);
+    const bundle = { version: "1.0", exportedAt: new Date().toISOString(), items: cleanItems };
+    await ghPutJson(cfg, `${prefix}/mcr_portal_sync.json`, bundle, commitMessage);
+}
+
+async function saveItemShared(item, commitMessage = "Save MCR item", updateIndex = true) {
+    item.backendSync = { updatedAt: item.updatedAt, contentKey: trackerContentKey(item) };
+    await storeItem(item);
+    if (!isGitHubWriteEnabled()) return;
+    const statusNode = $("backendSyncStatus");
+    try {
+        const cfg = getGitHubConfig();
+        const prefix = await resolveGhDataPrefix(cfg);
+        const newSha = await ghPutJson(
+            cfg,
+            `${prefix}/items/${item.itemId}.json`,
+            stripLocalCacheFields(item),
+            commitMessage,
+            item._ghSha || ""
+        );
+        if (newSha) {
+            item._ghSha = newSha;
+            await storeItem(item);
+        }
+        if (updateIndex) {
+            await pushSyncBundleToGitHub(`Sync index: ${commitMessage}`);
+        }
+        if (statusNode) statusNode.textContent = `Saved to GitHub (${new Date().toLocaleTimeString()}): ${commitMessage}`;
+    } catch (error) {
+        if (statusNode) statusNode.textContent = `Saved locally; GitHub push failed: ${error.message}`;
+    }
+}
+
+async function deleteItemFromGitHub(deletedItem, renumberedItems = []) {
+    if (!isGitHubWriteEnabled()) return;
+    const statusNode = $("backendSyncStatus");
+    try {
+        const cfg = getGitHubConfig();
+        const prefix = await resolveGhDataPrefix(cfg);
+        const ref = encodeURIComponent(cfg.branch);
+        const itemPath = `${prefix}/items/${deletedItem.itemId}.json`;
+        let sha = deletedItem._ghSha || "";
+        if (!sha) {
+            const check = await ghApiRequest(cfg, "GET", `contents/${encodeGhPath(itemPath)}?ref=${ref}`);
+            if (check.status === 200 && check.data?.sha) sha = check.data.sha;
+        }
+        if (sha) {
+            const delRes = await ghApiRequest(cfg, "DELETE", `contents/${encodeGhPath(itemPath)}`, {
+                message: `Delete MCR #${deletedItem.mcrNumber} (${deletedItem.meta?.cycle || ""})`,
+                sha,
+                branch: cfg.branch
+            });
+            if (!delRes.ok && delRes.status !== 404) {
+                throw new Error(`GitHub delete failed (${delRes.status}): ${delRes.data?.message || ""}`);
+            }
+        }
+        for (const changed of renumberedItems) {
+            const newSha = await ghPutJson(
+                cfg,
+                `${prefix}/items/${changed.itemId}.json`,
+                stripLocalCacheFields(changed),
+                `Renumber MCR #${changed.mcrNumber} (${changed.meta?.cycle || ""})`,
+                changed._ghSha || ""
+            );
+            if (newSha) {
+                changed._ghSha = newSha;
+                await storeItem(changed);
+            }
+        }
+        await pushSyncBundleToGitHub(`Remove MCR #${deletedItem.mcrNumber} from sync index`);
+        if (statusNode) statusNode.textContent = `Deleted MCR #${deletedItem.mcrNumber} from GitHub (${new Date().toLocaleTimeString()}).`;
+    } catch (error) {
+        if (statusNode) statusNode.textContent = `Deleted locally; GitHub delete failed: ${error.message}`;
+    }
+}
+
+async function removeLocalDbItem(itemId) {
+    const db = await openTrackerDb();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction("items", "readwrite");
+        tx.objectStore("items").delete(itemId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error("Could not delete cached item."));
+    });
 }
 
 function isRenderableSyncItem(item) {
@@ -2800,8 +3077,8 @@ function isRenderableSyncItem(item) {
     });
 }
 
-async function mergeBackendTrackerItems(sources) {
-    const counts = { added: 0, updated: 0, unchanged: 0, rejected: 0, conflicts: 0 };
+async function mergeBackendTrackerItems(sources, reconcileDeletions = false) {
+    const counts = { added: 0, updated: 0, unchanged: 0, rejected: 0, deleted: 0 };
     const seen = new Set();
     for (const source of sources) {
         let item;
@@ -2812,65 +3089,215 @@ async function mergeBackendTrackerItems(sources) {
         const index = trackerItems.findIndex(local => local.itemId === item.itemId);
         const local = index === -1 ? null : trackerItems[index];
         const contentKey = trackerContentKey(item);
-        if (local && trackerContentKey(local) === contentKey) { counts.unchanged++; continue; }
+        if (local && trackerContentKey(local) === contentKey && (!source._ghSha || local._ghSha === source._ghSha)) {
+            counts.unchanged++;
+            continue;
+        }
         const remoteTime = Date.parse(source.updatedAt);
-        if (local) {
-            const importedTime = Date.parse(local.backendSync?.updatedAt || local.updatedAt);
-            if (!Number.isFinite(remoteTime) || !Number.isFinite(importedTime)) { counts.conflicts++; continue; }
-            if (remoteTime < importedTime) { counts.unchanged++; continue; }
-            if (remoteTime === importedTime || !local.backendSync ||
-                trackerContentKey(local) !== local.backendSync.contentKey) { counts.conflicts++; continue; }
+        const localTime = local ? Date.parse(local.updatedAt) : 0;
+        if (local && Number.isFinite(remoteTime) && Number.isFinite(localTime) && remoteTime < localTime && !source._ghSha) {
+            counts.unchanged++;
+            continue;
         }
-        if (local) {
-            item.mcrNumber = local.mcrNumber;
-            const localNumberAudit = (local.audit || []).filter(entry =>
-                ["MCR number changed after deletion", "MCR number normalized"].includes(entry?.action));
-            item.audit = [...item.audit.filter(entry =>
-                !["MCR number changed after deletion", "MCR number normalized"].includes(entry?.action)), ...localNumberAudit];
-        }
-        item.backendSync = { updatedAt: source.updatedAt || null, contentKey };
+        item.backendSync = { updatedAt: item.updatedAt, contentKey };
+        if (source._ghSha) item._ghSha = source._ghSha;
         await storeItem(item);
         if (local) { trackerItems[index] = item; counts.updated++; }
         else { trackerItems.push(item); counts.added++; }
+    }
+    if (reconcileDeletions) {
+        const toRemove = trackerItems.filter(local => !seen.has(local.itemId) && (local._ghSha || local.backendSync));
+        for (const stale of toRemove) {
+            await removeLocalDbItem(stale.itemId);
+            trackerItems = trackerItems.filter(entry => entry.itemId !== stale.itemId);
+            counts.deleted++;
+        }
+    }
+    return counts;
+}
+
+async function syncFromGitHubApi(cfg) {
+    const prefix = await resolveGhDataPrefix(cfg);
+    const ref = encodeURIComponent(cfg.branch);
+    const dirPath = `${prefix}/items`;
+    const listRes = await ghApiRequest(cfg, "GET", `contents/${encodeGhPath(dirPath)}?ref=${ref}`);
+    if (listRes.status === 404) {
+        return { added: 0, updated: 0, unchanged: trackerItems.length, rejected: 0, deleted: 0 };
+    }
+    if (!listRes.ok || !Array.isArray(listRes.data)) {
+        throw new Error(`GitHub API HTTP ${listRes.status}: ${listRes.data?.message || "Cannot read items directory"}`);
+    }
+    const jsonEntries = listRes.data.filter(entry => entry && entry.type === "file" && /\.json$/i.test(entry.name));
+    const remoteIds = new Set();
+    const fetchedSources = [];
+    let unchanged = 0;
+
+    for (const entry of jsonEntries) {
+        const guessedId = entry.name.replace(/\.json$/i, "");
+        remoteIds.add(guessedId);
+        const local = trackerItems.find(item => item.itemId === guessedId);
+        if (local && local._ghSha && local._ghSha === entry.sha) {
+            unchanged++;
+            continue;
+        }
+        const fileRes = await ghApiRequest(cfg, "GET", `contents/${encodeGhPath(entry.path)}?ref=${ref}`);
+        if (fileRes.ok && fileRes.data?.content) {
+            const parsed = JSON.parse(decodeUtf8Base64(fileRes.data.content));
+            parsed._ghSha = fileRes.data.sha || entry.sha;
+            if (parsed.itemId) remoteIds.add(parsed.itemId);
+            fetchedSources.push(parsed);
+        }
+    }
+
+    const counts = await mergeBackendTrackerItems(fetchedSources, false);
+    counts.unchanged += unchanged;
+
+    // Remove items deleted on GitHub by teammates
+    const deletedLocals = trackerItems.filter(local => local._ghSha && !remoteIds.has(local.itemId));
+    for (const removed of deletedLocals) {
+        await removeLocalDbItem(removed.itemId);
+        counts.deleted++;
+    }
+    if (counts.added || counts.updated || counts.deleted) {
+        trackerItems = await loadTrackerItems();
     }
     return counts;
 }
 
 async function syncTrackerFromBackend() {
     if (backendSyncInProgress) return;
+    updateGitHubBadge();
     const status = $("backendSyncStatus");
-    if (location.protocol === "file:") {
-        status.textContent = "Local file mode: backend sync requires the hosted SharePoint portal. Cached items remain available.";
+    const cfg = getGitHubConfig();
+
+    if (!cfg.repo && location.protocol === "file:") {
+        status.textContent = "Local mode: click 'GitHub Sync' to connect your shared github.intel.com repository.";
         return;
     }
+
     backendSyncInProgress = true;
     $("syncTrackerBtn").disabled = true;
-    status.textContent = "Syncing backend records...";
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    status.textContent = cfg.repo && cfg.token ? `Syncing with ${cfg.repo}...` : "Syncing shared MCR records...";
+
     try {
-        const response = await fetch(BACKEND_SYNC_PATH, {
-            cache: "no-store", credentials: "same-origin", signal: controller.signal
-        });
-        if (!response.ok) throw new Error(`Backend request returned HTTP ${response.status}. Check the file path and read permissions.`);
-        const text = await response.text();
-        let data;
-        try { data = JSON.parse(text); }
-        catch { throw new Error("Backend response is not JSON. Check for a SharePoint login or preview page."); }
-        if (!data || !Array.isArray(data.items)) throw new Error("Backend JSON must contain an items array.");
-        const counts = await mergeBackendTrackerItems(data.items);
-        if (counts.added || counts.updated) trackerItems = await loadTrackerItems();
-        status.textContent = `Synced ${new Date().toLocaleTimeString()}: ${counts.added} added, ${counts.updated} updated, ` +
-            `${counts.unchanged} unchanged, ${counts.rejected} rejected, ${counts.conflicts} conflicts kept locally.`;
+        if (cfg.repo && cfg.token) {
+            const counts = await syncFromGitHubApi(cfg);
+            status.textContent = `GitHub synced ${new Date().toLocaleTimeString()}: ${counts.added} added, ${counts.updated} updated, ` +
+                `${counts.deleted} deleted, ${counts.unchanged} unchanged.`;
+            return;
+        }
+
+        if (location.protocol === "file:") {
+            status.textContent = `Repo ${cfg.repo} configured without token; add a Personal Access Token in 'GitHub Sync' to sync locally.`;
+            return;
+        }
+
+        let loadedBundle = null;
+        let lastError = "";
+        for (const candidatePath of STATIC_SYNC_PATHS) {
+            try {
+                const response = await fetch(candidatePath, { cache: "no-store", credentials: "same-origin" });
+                if (!response.ok) { lastError = `HTTP ${response.status}`; continue; }
+                const parsed = JSON.parse(await response.text());
+                if (parsed && Array.isArray(parsed.items)) { loadedBundle = parsed; break; }
+            } catch (err) {
+                lastError = err.message;
+            }
+        }
+        if (!loadedBundle) throw new Error(lastError || "Could not load mcr_portal_sync.json.");
+        const counts = await mergeBackendTrackerItems(loadedBundle.items, true);
+        if (counts.added || counts.updated || counts.deleted) trackerItems = await loadTrackerItems();
+        status.textContent = `Synced (read-only) ${new Date().toLocaleTimeString()}: ${counts.added} added, ${counts.updated} updated, ` +
+            `${counts.deleted} removed, ${counts.unchanged} unchanged. Click 'GitHub Sync' to enable multi-user editing.`;
     } catch (error) {
-        status.textContent = `Sync failed; ${trackerItems.length} cached item(s) retained: ` +
-            (error.name === "AbortError" ? "Backend request timed out." : error.message);
+        status.textContent = `Sync failed; ${trackerItems.length} cached item(s) retained: ${error.message}`;
     } finally {
-        clearTimeout(timeout);
         backendSyncInProgress = false;
         $("syncTrackerBtn").disabled = false;
         renderTracker();
     }
+}
+
+function openGitHubConfigDialog() {
+    const current = getGitHubConfig();
+    const dialog = el("dialog", { class: "wif-dialog" });
+    const hostInput = el("input", { value: current.githubHost, placeholder: "https://github.intel.com" });
+    const repoInput = el("input", { value: current.repo, placeholder: "ORG_OR_USER/mcr-portal" });
+    const branchInput = el("input", { value: current.branch, placeholder: "main" });
+    const pathInput = el("input", { value: current.dataPath, placeholder: "auto" });
+    const actorInput = el("input", { value: current.actor, placeholder: "e.g. Peng, Eason" });
+    const tokenInput = el("input", { type: "password", value: current.token, placeholder: "ghp_... (stored only in this browser)" });
+    const statusMsg = el("p", { class: "portal-note", role: "status", "aria-live": "polite",
+        text: "Connect a GitHub Enterprise repo so status approvals, saves, and Antigravity agent outputs sync across all users in Teams." });
+    const close = () => dialog.close();
+
+    const saveFromInputs = () => {
+        const nextCfg = {
+            githubHost: hostInput.value.trim() || "https://github.intel.com",
+            repo: repoInput.value.trim().replace(/^\/+|\/+$/g, ""),
+            branch: branchInput.value.trim() || "main",
+            dataPath: pathInput.value.trim() || "auto",
+            actor: actorInput.value.trim(),
+            token: tokenInput.value.trim()
+        };
+        resolvedGhDataPrefix = "";
+        localStorage.setItem(GH_CONFIG_STORAGE_KEY, JSON.stringify(nextCfg));
+        updateGitHubBadge();
+        return getGitHubConfig();
+    };
+
+    dialog.append(el("div", { class: "card-body" },
+        el("div", { class: "tracker-toolbar" },
+            el("h3", { text: "GitHub Enterprise Multi-User Sync" }),
+            el("button", { type: "button", class: "quiet", text: "Close", onclick: close })),
+        el("div", { class: "portal-meta" },
+            el("label", {}, "GitHub Host", hostInput),
+            el("label", {}, "Repository (owner/repo)", repoInput),
+            el("label", {}, "Branch", branchInput),
+            el("label", {}, "Data Folder (auto = detect)", pathInput),
+            el("label", { class: "span2" }, "Your Name (for Audit Log)", actorInput),
+            el("label", { class: "span2" }, "Personal Access Token (repo scope — saved locally in browser only)", tokenInput)),
+        statusMsg,
+        el("div", { class: "portal-actions" },
+            el("button", { type: "button", class: "primary", text: "Test & Save", onclick: async () => {
+                try {
+                    const cfg = saveFromInputs();
+                    if (!cfg.repo) throw new Error("Enter Repository as owner/repo.");
+                    statusMsg.textContent = `Testing connection to ${cfg.repo}...`;
+                    if (cfg.token) {
+                        const repoCheck = await ghApiRequest(cfg, "GET", "");
+                        if (!repoCheck.ok) throw new Error(`HTTP ${repoCheck.status}: ${repoCheck.data?.message || "Invalid repo or token"}`);
+                    }
+                    await syncTrackerFromBackend();
+                    statusMsg.textContent = cfg.token
+                        ? `Connected to ${cfg.repo} (${cfg.branch}) with multi-user read/write access.`
+                        : `Saved ${cfg.repo} (read-only mode; add a token to push edits).`;
+                } catch (err) {
+                    statusMsg.textContent = `Connection failed: ${err.message}`;
+                }
+            } }),
+            el("button", { type: "button", class: "quiet", text: "Push Local Items to GitHub", onclick: async () => {
+                try {
+                    const cfg = saveFromInputs();
+                    if (!cfg.repo || !cfg.token) throw new Error("Configure Repository and Personal Access Token first.");
+                    statusMsg.textContent = `Pushing ${trackerItems.length} item(s) to ${cfg.repo}...`;
+                    for (const entry of trackerItems) {
+                        await saveItemShared(entry, `Sync MCR #${entry.mcrNumber} (${entry.meta?.cycle || ""})`, false);
+                    }
+                    await pushSyncBundleToGitHub("Push all local MCR items to GitHub");
+                    statusMsg.textContent = `Pushed ${trackerItems.length} item(s) to ${cfg.repo}.`;
+                } catch (err) {
+                    statusMsg.textContent = `Push failed: ${err.message}`;
+                }
+            } }),
+            el("button", { type: "button", class: "small", text: "Clear Token", onclick: () => {
+                tokenInput.value = "";
+                saveFromInputs();
+                statusMsg.textContent = "Cleared saved Personal Access Token from this browser.";
+            } }))));
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.showModal();
 }
 
 async function init() {
@@ -2948,6 +3375,7 @@ async function init() {
     $("exportJsonBtn").addEventListener("click", exportTrackerJson);
     $("pasteAgentResultBtn").addEventListener("click", openAgentResultDialog);
     $("syncTrackerBtn").addEventListener("click", syncTrackerFromBackend);
+    $("ghConfigBtn").addEventListener("click", openGitHubConfigDialog);
     $("importJsonInput").addEventListener("change", async event => {
         const file = event.target.files[0];
         if (!file) return;
@@ -2973,11 +3401,14 @@ async function init() {
         trackerItems = [];
     }
     if (localLoadError) $("portalSaveStatus").textContent = `Browser cache unavailable: ${localLoadError}`;
+    updateGitHubBadge();
     renderTracker();
     await syncTrackerFromBackend();
-    if (location.protocol !== "file:") setInterval(() => {
-        if (document.visibilityState === "visible") syncTrackerFromBackend();
-    }, 60000);
+    setInterval(() => {
+        if (document.visibilityState === "visible" && (location.protocol !== "file:" || isGitHubWriteEnabled())) {
+            syncTrackerFromBackend();
+        }
+    }, 30000);
     if (typeof XLSX === "undefined") {
         $("runStatus").textContent = "Error: the SheetJS library could not be loaded (internet access to cdn.sheetjs.com is required).";
         $("runStatus").className = "err";
